@@ -5,8 +5,8 @@ Issues and pull requests are welcome. DeNest is meant to stay small: one flow at
 ## Run it
 
 ```
-git clone https://github.com/yoellevy/denest
-cd denest
+git clone https://github.com/yoellevy/DeNest
+cd DeNest
 npm ci
 npm test
 ```

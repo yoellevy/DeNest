@@ -18,7 +18,7 @@ You need [Claude Code](https://claude.com/claude-code), Node 20 or later, and Py
 In Claude Code:
 
 ```
-/plugin marketplace add yoellevy/denest
+/plugin marketplace add yoellevy/DeNest
 /plugin install denest@denest
 ```
 

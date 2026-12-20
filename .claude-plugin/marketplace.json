@@ -1,0 +1,11 @@
+{
+  "name": "denest",
+  "owner": { "name": "DeNest contributors" },
+  "plugins": [
+    {
+      "name": "denest",
+      "source": "./",
+      "description": "A local map of one flow of your code: open it step by step, edit it, and send it back to your agent."
+    }
+  ]
+}

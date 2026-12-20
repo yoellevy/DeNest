@@ -17,6 +17,8 @@ export function checkLevel(layer) {
   const lost = steps.filter(n => !n.side && !reaches.has(n.id) && layer.nodes.some(isEnd)), alone = steps.filter(n => !n.side && !edges.some(e => e.to === n.id && e.from !== n.id));
   if (lost.length) flow.push(`These lead to no end: ${lost.map(say).join(', ')}`);
   if (alone.length > 1) flow.push(`Nothing leads to these, and a flow has one first step: ${alone.map(say).join(', ')}`);
+  const loose = layer.nodes.filter(n => isEnd(n) && !edges.some(e => e.to === n.id));
+  if (loose.length && steps.length) flow.push(`No arrow reaches these ends: ${loose.map(say).join(', ')}`);
   for (const n of steps) {
     const at = n.call ? ` at ${n.call.in.split('::')[0]}:${n.call.line}` : '';
     if (!n.fixed && n.kind === 'component') unknown.push(`${say(n)}${at}: DeNest does not know what this runs`);

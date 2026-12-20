@@ -1,8 +1,10 @@
 // Engine entry: reads the project on this computer and turns a request into a map. Nothing here writes a map or talks
 // to the network; src/map/project.mjs keeps maps, src/read reads code.
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { deserialize, serialize } from 'node:v8';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { safeRelativePath } from '../read/schema.mjs';
 import { extractFacts } from '../read/facts.mjs';
 import { buildGraph } from './resolve.mjs';
@@ -23,11 +25,40 @@ export async function readCorrections(root) {
 // The project's functions and what calls what. Reading reuses unchanged files; linking is kept until something changes.
 const linked = new Map();
 export const forgetProject = root => linked.delete(root);
-export async function readProject(root) {
+// One piece of work, such as drawing a map and opening its blocks, reads the project once.
+const held = new Map();
+export async function withProject(root, work) {
+  if (held.has(root)) return work();
+  held.set(root, read(root));
+  try { return await work(); } finally { held.delete(root); }
+}
+export const readProject = root => held.get(root) ?? read(root);
+async function read(root) {
   const [{ facts, problems }, told] = await Promise.all([extractFacts(root, { cacheFile: join(dataFolder(root), 'cache', 'facts.gz') }), readCorrections(root)]);
   const version = createHash('sha256').update(JSON.stringify([[...facts].map(([path, file]) => [path, file.hash]), told])).digest('hex').slice(0, 32);
-  if (linked.get(root)?.version !== version) linked.set(root, { version, graph: buildGraph(facts, told) });
+  if (linked.get(root)?.version !== version) linked.set(root, { version, graph: await keptGraph(root, version) ?? await link(root, version, facts, told) });
   return { graph: linked.get(root).graph, version, problems };
+}
+
+// Linking a large project takes seconds and each command is a new process, so the result is kept on disk for the same
+// code, corrections, engine and Node version. Anything unreadable there is simply linked again.
+const linkedFile = root => join(dataFolder(root), 'cache', 'linked.gz');
+let engineVersion = null;
+const linkKey = async version => [version, process.version, engineVersion ??= createHash('sha256').update(await readFile(new URL('./resolve.mjs', import.meta.url))).digest('hex')].join(' ');
+async function keptGraph(root, version) {
+  try {
+    const { key, graph } = deserialize(gunzipSync(await readFile(linkedFile(root))));
+    return key === await linkKey(version) ? graph : null;
+  } catch { return null; }
+}
+async function link(root, version, facts, told) {
+  const started = performance.now(), graph = buildGraph(facts, told);
+  if (performance.now() - started > 250) try {
+    const file = linkedFile(root), temporary = `${file}.${process.pid}.tmp`;
+    await writeFile(temporary, gzipSync(serialize({ key: await linkKey(version), graph }), { level: 1 }), { mode: 0o600 });
+    await rename(temporary, file);
+  } catch { /* Only slower next time. */ }
+  return graph;
 }
 
 // One line on what a map could not see: calls it could not follow and files it does not read.

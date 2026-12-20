@@ -38,6 +38,7 @@ const help = `denest: a local map of one flow of your code
       --runs <Class.method | function | path:line>              what it runs (repeat for several; key=Class for dictionaries)
       --evidence <path:line>   where the code shows it          --by <cfg.type>  the name that decides
       --said "<words>"         the developer's own words        --request <id>   the canvas question it answers
+      --file <json>            several at once, drawn again once: [{"block" | "in", "call", "runs": [], "evidence": [], "by", "said"}]
       --list | --forget <id>   corrections given so far
   denest setup                 gets the three packages DeNest needs from npm, if installing did not
   denest stop                  stop the local server (it also ends by itself when no page is open)
@@ -180,8 +181,15 @@ async function main() {
     return console.log(`Named ${names.length} block${names.length > 1 ? 's' : ''}: ${store.link(id)}`);
   }
   if (values.forget) { await work.forgetCorrection(project, id, values.forget); return console.log(`Forgotten. The map was drawn again: ${store.link(id)}`); }
+  const ran = text => { const [, key, code] = /^([\w.-]{1,40})=(.+)$/.exec(text) ?? [null, null, text]; return { code, ...(key ? { key } : {}) }; };
+  if (command === 'correct' && values.file) {
+    const list = JSON.parse(readFileSync(values.file === '-' ? 0 : values.file, 'utf8')), items = list.map(({ in: inside, runs, evidence, ...item }) => ({ ...item, inside, runs: [runs ?? []].flat().map(ran), evidence: [evidence ?? []].flat() }));
+    if (!items.length || items.some(item => !item.runs.length || !(item.block || (item.inside && item.call)))) throw Error('Each correction names the call ("block", or "in" and "call") and what it "runs"');
+    const result = await work.correctAll(project, { map: id, items, request: values.request });
+    return console.log([...result.told.map(item => `DeNest understood: ${item.understood}. ${item.checked ? `Checked at ${item.places.join(', ')}.` : `Not confirmed: ${item.unconfirmed.join(', ')} not named at the lines given.`}`), `The map was drawn again once: ${store.link(id)}`, '', mapText(result.graph, 'root'), '', await checked(result.graph)].join('\n'));
+  }
   if (!values.runs?.length || !(values.block || (values.in && values.call))) throw Error('Name the call (--block, or --in and --call) and what it runs (--runs). See: denest help');
-  const runs = values.runs.map(text => { const [, key, code] = /^([\w.-]{1,40})=(.+)$/.exec(text) ?? [null, null, text]; return { code, ...(key ? { key } : {}) }; });
+  const runs = values.runs.map(ran);
   const result = await work.correct(project, { map: id, block: values.block, inside: values.in, call: values.call, runs, by: values.by, evidence: values.evidence, said: values.said, request: values.request });
   console.log([`DeNest understood: ${result.understood}.`,
     result.checked ? `Checked in the code at ${result.places.join(', ')}.` : `Not confirmed: ${result.unconfirmed.join(', ')} not named at ${result.places.join(', ') || 'any line you gave'}. The map marks it as not certain.`,

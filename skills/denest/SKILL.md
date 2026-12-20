@@ -25,8 +25,8 @@ DeNest reads code by rules, and rules miss things. **You are the check: never sh
    - Is every step that matters there, in the right order, under the right condition?
    - Does each arrow carry what the code really hands over? Is any arrow there that the code does not have?
    - Is anything "not known" that you can find out by reading?
-3. Put right what is wrong, then check again:
-   - **What a call runs** (`not known`, `not certain`): `denest correct --block n4 --runs Class.method --evidence path:line`.
+3. Put right what is wrong, all of it in one or two commands, as each draws the map again:
+   - **What a call runs** (`not known`, `not certain`): `denest correct --block n4 --runs Class.method --evidence path:line`. Several at once, which is much quicker: `denest correct --file -` with `[{"block": "n4", "runs": ["Class.method"], "evidence": ["path:line"]}, …]` on standard input.
    - **A missing, wrong or false step or arrow**: `denest fix`. Each fix quotes the line that shows it; DeNest refuses one whose words are not there.
 
 ```

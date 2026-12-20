@@ -127,6 +127,11 @@ export async function applyFixes(root, graph, { add = [], connect = [], remove =
     if (!logicOf(graph, from.level).edges.some(e => e.from === item.from && e.to === item.to && (item.data == null || e.label === item.data))) fail(`${what}: there is no such arrow`);
     keep({ op: 'cut', level: pathOf(graph, from.level), from: from.key, to: to.key, ...(item.data != null ? { label: item.data } : {}), why, ...await proven(read, item, what) });
   }
+  // A step no arrow reaches tells the reader nothing about when it runs.
+  for (const [id, { level, key }] of fresh) {
+    const layer = logicOf(graph, level), n = layer.nodes.find(m => m.key === key);
+    if (n && !layer.edges.some(e => e.to === n.id || (n.kind !== 'result' && n.kind !== 'error' && e.from === n.id))) fail(`Step ${id} is joined to nothing. Give it an arrow in "connect", from the step it comes after`);
+  }
   await arrange(graph, touched);
   return graph;
 }

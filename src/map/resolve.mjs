@@ -266,7 +266,7 @@ export function buildGraph(files, told = []) {
   }
   const sameScope = (info, a, b, place) => place.startsWith('this.') ? classOf(info, a)?.index === classOf(info, b)?.index : a === b;
   const toldAt = (info, from, place) => (info.told ?? []).filter(ref => ref[2] === place && sameScope(info, ref[1], from, place));
-  const heldCache = new Map();
+  const heldCache = new Map(), insideOf = new Map();
   // Facts of one kind about one name, so a large file is not searched again for every question.
   const refsNamed = (info, kind, name) => {
     const key = kind + '>', byName = (info.byKind ??= new Map()).get(key) ?? new Map();
@@ -494,6 +494,22 @@ export function buildGraph(files, told = []) {
   // The type a parameter receives: what every call site (or 'new' site, for a constructor) passes in that position,
   // when they all agree.
   const paramCache = new Map();
+  // Every place that makes an object, by the class it makes: found once, not again for each parameter.
+  let makers = null;
+  const madeBy = cls => {
+    if (!makers) {
+      makers = new Map();
+      for (const site of perFile.values()) for (const ref of site.facts.refs ?? []) {
+        if (ref[0] !== 'new' || typeof ref[2] !== 'string') continue;
+        const made = resolveClass(site, ref[2]);
+        if (!made) continue;
+        const key = made.info.path + ':' + made.index;
+        if (!makers.has(key)) makers.set(key, []);
+        makers.get(key).push([site, ref]);
+      }
+    }
+    return makers.get(cls.info.path + ':' + cls.index) ?? [];
+  };
   function paramType(info, owner, name, depth) {
     const key = info.path + ':' + owner + ':' + name;
     if (paramCache.has(key)) return paramCache.get(key);
@@ -507,9 +523,7 @@ export function buildGraph(files, told = []) {
     };
     const cls = classOf(info, owner);
     if (isConstructor(symbols[owner]?.[1]) && cls) {
-      for (const site of perFile.values()) for (const ref of site.facts.refs ?? []) {
-        if (ref[0] === 'new' && typeof ref[2] === 'string' && sameClass(resolveClass(site, ref[2]), cls)) take(ref[4], site, ref[1]);
-      }
+      for (const [site, ref] of madeBy(cls)) take(ref[4], site, ref[1]);
       const init = info.unitOf.get(owner);
       for (const { site, ref } of callSites().get(symbols[cls.index][1]) ?? []) {
         if (init && resolveCall(site, ref[1], ref[2], depth + 1)?.to === init) take(ref[4], site, ref[1]);
@@ -715,11 +729,13 @@ export function buildGraph(files, told = []) {
     // A factory chain such as db.doc(path).set: the function 'set' defined inside a function 'doc'.
     const factory = parts.at(-2)?.endsWith('()') ? parts.at(-2).slice(0, -2) : null;
     if (factory) {
-      const candidates = (functionsByName.get(last) ?? []).filter(id => {
+      const asked = factory + '>' + last;
+      if (!insideOf.has(asked)) insideOf.set(asked, (functionsByName.get(last) ?? []).filter(id => {
         const unit = units.get(id), owner = perFile.get(unit.path);
         for (let cursor = owner.facts.symbols[unit.symbol][2]; cursor >= 0; cursor = owner.facts.symbols[cursor][2]) if (owner.facts.symbols[cursor][1] === factory) return true;
         return false;
-      });
+      }));
+      const candidates = insideOf.get(asked);
       if (candidates.length === 1) return { to: candidates[0], confidence: 'likely', rule: 'factory' };
     }
     if (parts.some(part => part.endsWith('()'))) return null;

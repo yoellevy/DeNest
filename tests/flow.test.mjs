@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { checkLevel, checkText } from '../src/map/check.mjs';
 import { currentGraph } from '../src/map/maps.mjs';
-import { createMap, fixMap, openInside, refineMap, refresh, reviewMap } from '../src/map/project.mjs';
+import { correctAll, createMap, fixMap, openInside, refineMap, refresh, reviewMap } from '../src/map/project.mjs';
 
 const python = ['python3', 'python', 'py'].some(name => spawnSync(name, ['-c', 'import sys; sys.exit(sys.version_info[0] != 3)']).status === 0), needsPython = { skip: !python && 'Python 3 is not installed' };
 async function project(t, files) {
@@ -121,6 +121,7 @@ test('the agent fixes a map with the line that shows it, and the fix stays while
   await assert.rejects(fixMap(p, id, { connect: [{ from: open, to: result, at: 'server.py:99', quote: 'x = 1' }] }), /has only/);
   await assert.rejects(fixMap(p, id, { remove: [{ block: refuse, at: 'server.py:7', quote: 'context.abort(' }] }), /"why"/);
   await assert.rejects(fixMap(p, id, { remove: [{ from: refuse, to: open, why: 'x', at: 'server.py:7', quote: 'context.abort(' }] }), /no such arrow/);
+  await assert.rejects(fixMap(p, id, { add: [step] }), /joined to nothing/);
   const fixed = (await fixMap(p, id, { add: [step], connect: [{ from: open, to: 'greet', at: 'server.py:8-9', quote: 'call = open_call' }, { from: 'greet', to: run, data: 'hello', at: 'server.py:9', quote: 'call.run(source)' }], remove: [{ block: refuse, why: 'a test', at: 'server.py:7', quote: 'context.abort(' }] })).graph;
   assert.equal(find(fixed, 'Greet the caller').fixed.ref, 'server.py:9');
   assert.equal(arrow(fixed, 'Greet the caller', 'run').label, 'hello');
@@ -146,6 +147,17 @@ test('removing a block takes its inside along, and an opened inside can be fixed
   assert.ok((await refresh(p, id)).graph.subgraphs[key].layers.logic.nodes.some(n => n.label === 'Tell the caller'));
   const now = currentGraph(p.docs(), id), gone = (await fixMap(p, id, { remove: [{ block: find(now, 'open_call').id, why: 'a test', at: 'server.py:8', quote: 'open_call(' }] })).graph;
   assert.equal(gone.subgraphs[key], undefined);
+});
+
+test('several corrections are checked together and the map is drawn again once', needsPython, async t => {
+  const p = await project(t, { 'a.py': 'class App:\n    def run(self, x):\n        a = self.first(x)\n        return self.second(a)\n\n\ndef one(x):\n    y = x + 1\n    return y\n\n\ndef two(x):\n    y = x * 2\n    return y\n\n\ndef build(app):\n    app.first = one\n    app.second = two\n' });
+  const { id, graph } = await createMap(p, 'App.run'), block = name => logicOf(graph).nodes.find(n => n.call?.place?.endsWith(name)).id;
+  const items = [{ block: block('first'), runs: [{ code: 'one' }], evidence: ['a.py:17'] }, { block: block('second'), runs: [{ code: 'two' }], evidence: ['a.py:18'] }];
+  await assert.rejects(correctAll(p, { map: id, items: [items[0], { ...items[0], runs: [{ code: 'two' }] }] }), /keeps one for each call name/);
+  const result = await correctAll(p, { map: id, items });
+  assert.deepEqual(result.told.map(item => item.checked), [true, true]);
+  assert.equal(result.version, 'v2', 'drawn once');
+  assert.deepEqual(['one', 'two'].map(name => !!find(result.graph, name)), [true, true]);
 });
 
 test('a block explains itself: a line under its name and a full description, kept when drawn again', needsPython, async t => {

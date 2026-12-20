@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { deflateSync } from 'node:zlib';
 import { stableId } from './schema.mjs';
 import { JavaScriptAdapter } from './javascript-adapter.mjs';
@@ -730,24 +731,48 @@ export class PythonAdapter extends StructureAdapter {
   executable;
   prepared=new Map();
   supports(path){return /\.py$/i.test(path);}
-  // Runs the interpreter once for many files; extract() then uses the prepared result.
-  prepare(items) {
-    for (let start = 0; start < items.length; start += 150) {
-      const batch = items.slice(start, start + 150);
-      let results;
-      try { results = this.run(batch.map(item => item.text), 120000); } catch { continue; }
-      batch.forEach((item, i) => this.prepared.set(item.path, { text: item.text, result: results[i] }));
+  // Reads many files at once in a few interpreters side by side; extract() then uses the prepared results.
+  async prepare(items) {
+    if (!items.length) return;
+    // Finds the interpreter first. Without one there is nothing to start.
+    if (!this.executable) try { this.run([''], 20000); } catch { return; }
+    const batches = [], count = Math.max(1, Math.min(6, availableParallelism() - 1));
+    let batch = [], size = 0;
+    const share = Math.max(400_000, items.reduce((sum, item) => sum + item.text.length, 0) / (count * 3));
+    for (const item of items) {
+      batch.push(item); size += item.text.length;
+      if (size >= share || batch.length === 150) { batches.push(batch); batch = []; size = 0; }
     }
+    if (batch.length) batches.push(batch);
+    const work = async () => {
+      for (let next; (next = batches.shift());) {
+        const results = await this.start(next.map(item => item.text), 120000).catch(() => null);
+        if (results) next.forEach((item, i) => this.prepared.set(item.path, { text: item.text, result: results[i] }));
+      }
+    };
+    await Promise.all(Array.from({ length: count }, work));
+  }
+  arguments(executable) {
+    // Packed: Windows allows about 32,000 characters on a command line.
+    packed ??= deflateSync(pythonIndex).toString('base64');
+    return [...(executable === 'py' ? ['-3'] : []), '-I', '-S', '-c', 'import sys,zlib,base64;exec(zlib.decompress(base64.b64decode(sys.argv[1])))', packed];
+  }
+  start(sources, timeout) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(this.executable, this.arguments(this.executable), { windowsHide: true, timeout, stdio: ['pipe', 'pipe', 'ignore'] }), out = [];
+      child.on('error', reject);
+      child.stdout.on('data', part => out.push(part));
+      child.on('close', code => { try { if (code !== 0) throw Error('Python source could not be indexed'); resolve(JSON.parse(Buffer.concat(out).toString('utf8'))); } catch (error) { reject(error); } });
+      child.stdin.on('error', () => {});
+      child.stdin.end(JSON.stringify(sources));
+    });
   }
   run(sources, timeout) {
     if(this.executable===null)throw Error('Python 3 is unavailable');
     const candidates=this.executable?[this.executable]:process.platform==='win32'?['py','python','python3']:['python3','python'];
     let parsed;
     for(const executable of candidates) {
-      // Packed: Windows allows about 32,000 characters on a command line.
-      packed??=deflateSync(pythonIndex).toString('base64');
-      const args=[...(executable==='py'?['-3']:[]),'-I','-S','-c','import sys,zlib,base64;exec(zlib.decompress(base64.b64decode(sys.argv[1])))',packed];
-      parsed=spawnSync(executable,args,{input:Buffer.from(JSON.stringify(sources)),encoding:'utf8',timeout,maxBuffer:256_000_000,windowsHide:true});
+      parsed=spawnSync(executable,this.arguments(executable),{input:Buffer.from(JSON.stringify(sources)),encoding:'utf8',timeout,maxBuffer:256_000_000,windowsHide:true});
       if(parsed.status===0){this.executable=executable;break;}
       if(this.executable||parsed.error?.code==='ETIMEDOUT')break;
     }

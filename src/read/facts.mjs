@@ -108,7 +108,7 @@ export async function extractFacts(root, { cacheFile, registry = new AdapterRegi
   }
   // Adapters that run an external parser read all their files in one go.
   for (const adapter of new Set(pending.map(item => item.adapter).filter(item => item?.prepare))) {
-    adapter.prepare(pending.filter(item => item.adapter === adapter && item.text.length / Math.max(1, item.text.split('\n').length) <= 400));
+    await adapter.prepare(pending.filter(item => item.adapter === adapter && item.text.length / Math.max(1, item.text.split('\n').length) <= 400));
   }
   for (const { path, info, text, sig, fileHash, adapter } of pending) {
     const meta = { path, hash: fileHash, lines: text.split('\n').length, lang: language(path) };
@@ -126,7 +126,8 @@ export async function extractFacts(root, { cacheFile, registry = new AdapterRegi
     }
     files.set(path, { size: info.size, mtimeMs: info.mtimeMs, facts, ...(sig ? { sig } : {}), ...(unread ? { unread } : {}) });
   }
-  if (cacheFile) {
+  // Nothing new to keep: the file there is the same.
+  if (cacheFile && (read || files.size !== Object.keys(cache.files).length)) {
     await mkdir(join(cacheFile, '..'), { recursive: true, mode: 0o700 });
     const temporary = `${cacheFile}.${randomUUID()}.tmp`;
     await writeFile(temporary, gzipSync(JSON.stringify({ format: factsFormat, files: Object.fromEntries(files) })), { mode: 0o600 });

@@ -12,7 +12,7 @@ import { exactUnit } from './units.mjs';
 import { draftGraph, recheckDraft } from './draft.mjs';
 import { arrangeLevel } from './layout.mjs';
 import { applyFixes, keepFixes } from './fix.mjs';
-import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
+import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder, withProject } from './index.mjs';
 
 const numbered = (ids, letter) => Math.max(0, ...[...ids].map(id => Number(new RegExp(`^${letter}(\\d+)$`).exec(id)?.[1] ?? 0)));
 const nextVersion = (docs, id) => 'v' + (Math.max(0, ...Object.keys(docs).filter(path => path.startsWith(baseOf(id) + 'graphs/')).map(path => Number(path.split('/').at(-1).slice(1)) || 0)) + 1);
@@ -117,7 +117,8 @@ export async function openInside({ root, store }, id, nodeId, requestId = null) 
 
 // The same map again from the code as it is now. Names, looks, notes, places and opened blocks stay; sketched changes
 // go, because the code has them now. The version before it stays in History.
-export async function refresh({ root, store }, id, { summary = null, requestIds = [] } = {}) {
+export const refresh = (project, id, options) => withProject(project.root, () => redraw(project, id, options));
+async function redraw({ root, store }, id, { summary = null, requestIds = [] } = {}) {
   const { docs } = await store.read(), before = currentGraph(docs, id);
   if (!before) fail('That map does not exist', 404);
   const close = requestIds.map(item => handled(id, item, summary ?? 'Done'));
@@ -311,28 +312,36 @@ async function saveCorrections(root, items) {
   await rename(temporary, file);
 }
 
-// runs: [{ code, key? }]. Names the call by block, or by the function it is in and the call as written.
-export async function correct(project, { map: id, block, inside, call, runs, by = null, evidence = [], said = '', request = null }) {
-  const { root, store } = project, { graph } = await readProject(root), { docs } = await store.read();
-  const node = block && findNode(currentGraph(docs, id), block);
-  if (block && !node) fail(`Block ${block} is not on this map`, 404);
-  if (node && !node.call) fail('This block does not stand for a call, so there is nothing to correct. Name the block of the call itself, or give --in and --call');
-  const at = node ? graph.units.get(node.call.in) : exactUnit(graph, inside);
-  if (!at) fail('The function this call is in is no longer in the code');
-  const place = node ? node.call.place : call.replace(/^(?:self|this)\./, 'this.').replace(/\(.*$/, '');
-  const units = runs.map(run => exactUnit(graph, run.code));
-  if (units.every(unit => unit.id === at.id)) fail('That is the function the call is in, not what the call runs');
-  const proof = unit => ['forward', '__call__', '__init__', 'constructor'].includes(unit.name) ? unit.qname.split('.').at(-2) ?? unit.name : unit.name;
-  const { places, named } = await checkEvidence(root, evidence, units.map(proof));
-  const fact = { id: 't' + randomUUID().slice(0, 8), in: at.id, place, runs: units.map((unit, i) => ({ ...(runs[i].key ? { key: runs[i].key } : {}), unit: unit.id })), ...(by ? { by } : {}),
-    checked: named.every(Boolean), evidence: places, from: said ? 'developer' : 'agent', ...(said ? { words: said.slice(0, 300) } : {}), at: Date.now() };
-  // One fact per place: the newest replaces the one before it.
-  const scope = unit => place.startsWith('this.') ? unit.path + '::' + unit.qname.split('.').slice(0, -1).join('.') : unit.id;
-  const others = (await readCorrections(root)).filter(old => !(old.place === place && graph.units.has(old.in) && scope(graph.units.get(old.in)) === scope(at)));
-  await saveCorrections(root, [...others, fact]);
-  const understood = `${node?.call.name ?? call} in ${at.qname} ${units.length > 1 ? 'can be' : 'runs'} ${units.map((unit, i) => `${runs[i].key ? runs[i].key + ' → ' : ''}${unit.qname}`).join(', ')}${by ? `, decided by ${by}` : ''}`;
-  return { id: fact.id, understood, checked: fact.checked, places, unconfirmed: units.filter((_, i) => !named[i]).map(unit => unit.qname),
-    ...await refresh(project, id, { summary: `DeNest understood: ${understood}.`, requestIds: request ? [request] : [] }) };
+// items: what calls really run, [{ block | inside and call, runs: [{ code, key? }], by, evidence, said }]. All of them
+// are checked before any is kept, and the map is drawn again once.
+export async function correctAll(project, { map: id, items, request = null }) {
+  const { root, store } = project, { graph } = await readProject(root), { docs } = await store.read(), facts = [], told = [];
+  for (const { block, inside, call, runs, by = null, evidence = [], said = '' } of items) {
+    const node = block && findNode(currentGraph(docs, id), block);
+    if (block && !node) fail(`Block ${block} is not on this map`, 404);
+    if (node && !node.call) fail('This block does not stand for a call, so there is nothing to correct. Name the block of the call itself, or give --in and --call');
+    const at = node ? graph.units.get(node.call.in) : exactUnit(graph, inside);
+    if (!at) fail('The function this call is in is no longer in the code');
+    const place = node ? node.call.place : call.replace(/^(?:self|this)\./, 'this.').replace(/\(.*$/, '');
+    const units = runs.map(run => exactUnit(graph, run.code));
+    if (units.every(unit => unit.id === at.id)) fail('That is the function the call is in, not what the call runs');
+    const proof = unit => ['forward', '__call__', '__init__', 'constructor'].includes(unit.name) ? unit.qname.split('.').at(-2) ?? unit.name : unit.name;
+    const { places, named } = await checkEvidence(root, evidence, units.map(proof));
+    const fact = { id: 't' + randomUUID().slice(0, 8), in: at.id, place, runs: units.map((unit, i) => ({ ...(runs[i].key ? { key: runs[i].key } : {}), unit: unit.id })), ...(by ? { by } : {}),
+      checked: named.every(Boolean), evidence: places, from: said ? 'developer' : 'agent', ...(said ? { words: said.slice(0, 300) } : {}), at: Date.now() };
+    // One fact per place: the newest replaces the one before it.
+    const scope = unit => place.startsWith('this.') ? unit.path + '::' + unit.qname.split('.').slice(0, -1).join('.') : unit.id, same = old => old.place === place && graph.units.has(old.in) && scope(graph.units.get(old.in)) === scope(at);
+    if (facts.some(item => same(item.fact))) fail(`Two corrections speak of ${node?.call.name ?? call} in ${at.qname}, and DeNest keeps one for each call name. Where the same call runs different things, use denest fix`);
+    facts.push({ fact, same });
+    told.push({ id: fact.id, checked: fact.checked, places, unconfirmed: units.filter((_, i) => !named[i]).map(unit => unit.qname),
+      understood: `${node?.call.name ?? call} in ${at.qname} ${units.length > 1 ? 'can be' : 'runs'} ${units.map((unit, i) => `${runs[i].key ? runs[i].key + ' → ' : ''}${unit.qname}`).join(', ')}${by ? `, decided by ${by}` : ''}` });
+  }
+  await saveCorrections(root, [...(await readCorrections(root)).filter(old => !facts.some(item => item.same(old))), ...facts.map(item => item.fact)]);
+  return { told, ...await refresh(project, id, { summary: `DeNest understood: ${told.map(item => item.understood).join('; ')}.`, requestIds: request ? [request] : [] }) };
+}
+export async function correct(project, { map, request = null, ...item }) {
+  const { told: [told], ...result } = await correctAll(project, { map, items: [item], request });
+  return { ...told, ...result };
 }
 
 export async function listCorrections(root) {

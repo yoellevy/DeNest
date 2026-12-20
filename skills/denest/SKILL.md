@@ -34,7 +34,7 @@ denest refine <<'EOF'
 EOF
 ```
 
-- **Names**: what the step does for the reader, 2 to 4 words and at most 24 characters, in the developer's language. `desc`: one sentence. Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on".
+- **Names**: what the step does for the reader, 2 to 4 words and at most 24 characters, in the developer's language. `desc`: one sentence. Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on". A block with a condition of its own (`[if shrink]`) takes `when` for it: `"when": "if shrinking is on"`.
 - **Data**: short words for the names on the arrows, where the code name says little.
 - **Sections** merge steps that serve one purpose into one block that opens. Aim for 3 to 7 blocks on a level; leave a small level alone. A section stays fully inside or around a loop or path, and inputs and results stay outside.
 - **Side details** (`side`): blocks a newcomer does not need for the story, such as settings, progress bars, logging and small options. They are hidden behind "side details" until the developer opens them. Never put a step there that makes or changes the result.

@@ -13,7 +13,7 @@ import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrecti
 import { currentGraph, findNode, pendingRequests } from '../src/map/maps.mjs';
 import { mapText, requestText } from '../src/text.mjs';
 import { createModel } from '../src/canvas/model.js';
-import { buildBrief, validateGraph } from '../src/canvas/graph.js';
+import { asksForCode, buildBrief, validateGraph } from '../src/canvas/graph.js';
 
 const home = fileURLToPath(new URL('..', import.meta.url));
 const leaf = name => `export function ${name}(x) {\n  let y = x;\n  y = y + 1;\n  y = y * 2;\n  return y;\n}\n`;
@@ -151,6 +151,20 @@ test('the agent makes a map readable: names, frames and sections, while steps an
   for (const label of ['My paper', 'Ship the parcel']) assert.ok(labels.includes(label), label);
   assert.deepEqual(redrawn.words, { priced: 'priced order' });
   assert.ok(redrawn.layers.logic.groups.some(g => g.by === 'agent' && g.folded && g.label === 'Prepare the order'));
+});
+
+test('a condition takes plain words, and a change that only touches the map is told apart from one for the agent', async t => {
+  const p = await project(t, { 'a.mjs': `export function place(order, gift) {\n  let good = check(order);\n  if (gift) good = wrap(good);\n  return send(good);\n}\n${['check', 'wrap', 'send'].map(leaf).join('')}` });
+  const { id, graph } = await createMap(p, 'place'), wrap = step(graph, 'wrap');
+  assert.equal(wrap.when, 'if gift');
+  await refineMap(p, id, { blocks: { [wrap.id]: { when: 'if it is a gift' } } });
+  await assert.rejects(refineMap(p, id, { blocks: { [step(graph, 'send').id]: { when: 'x' } } }), /no condition to name/);
+  assert.equal(step((await refresh(p, id)).graph, 'wrap').whenName, 'if it is a gift');
+  const now = currentGraph(p.docs(), id), model = createModel(now), base = createModel(now).getState().graph;
+  model.dispatch({ type: 'updateLayerNode', layer: 'logic', id: step(now, 'send').id, patch: { label: 'Ship' } });
+  assert.equal(asksForCode(base, model.getState().graph), false);
+  model.dispatch({ type: 'addBlockNote', nodeId: step(now, 'wrap').id, text: 'Use less paper' });
+  assert.equal(asksForCode(base, model.getState().graph), true);
 });
 
 test('side details leave the flow and come back on a redraw; the ends of a flow never do', async t => {

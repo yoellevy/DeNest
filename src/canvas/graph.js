@@ -510,3 +510,17 @@ export function buildBrief(base, next) {
   return { added: d.added.map(describe(next)), removed: d.removed.map(describe(base)), changed: d.changed.map(describe(next)), notes, blockNotes,
     ...(sketch ? { sketch } : {}), ...(looks.length ? { looks } : {}), files: [...files] };
 }
+
+// Whether a Send asks for code: blocks, arrows or kinds changed, or a note added or edited. The rest (names, looks,
+// places, folding) only touches the map and is kept by itself.
+const noteTexts = graph => new Set([...(graph?.notes ?? []).filter(note => note.id !== 'denest-gaps').map(note => [note.id, note.text]),
+  ...[graph, ...Object.values(graph?.subgraphs ?? {})].flatMap(level => [...(level?.nodes ?? []), ...layersOf(level).flatMap(layer => [...(layer.nodes ?? []), ...(layer.groups ?? [])])])
+    .flatMap(item => (item.blockNotes ?? []).map(note => [note.id, note.text]))].map(item => JSON.stringify(item)));
+export function newNoteIds(before, graph) {
+  const known = noteTexts(before);
+  return new Set([...noteTexts(graph)].filter(item => !known.has(item)).map(item => JSON.parse(item)[0]));
+}
+export function asksForCode(before, graph, brief = buildBrief(before, graph)) {
+  const { added, removed, changed, sketch } = brief ?? {};
+  return [added, removed, changed, sketch?.added, sketch?.connected, sketch?.removed, sketch?.kinds].some(list => list?.length) || newNoteIds(before, graph).size > 0;
+}

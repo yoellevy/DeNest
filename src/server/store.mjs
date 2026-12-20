@@ -2,7 +2,7 @@
 // One process writes it, the local server; commands go through that server.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { validateGraph } from '../canvas/graph.js';
+import { asksForCode, newNoteIds, validateGraph } from '../canvas/graph.js';
 
 const validPath = path => typeof path === 'string' && /^(pipelines\/[A-Za-z0-9_-]+|(?:pipelines\/[A-Za-z0-9_-]+\/)?(?:meta|graphs|chat|plans|events)\/[A-Za-z0-9_-]+)$/.test(path);
 const isGraph = path => /(^|\/)graphs\//.test(path);
@@ -15,19 +15,8 @@ export function readStore(root) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw Error('.denest/store.json could not be read. Restore it from a backup, or move it away to start with no maps'); }
 }
 
-// Whether a Send asks for code: blocks, arrows or kinds changed, or a note added or edited. The rest (names, looks,
-// places, folding) only touches the map and is kept by itself.
-const noteTexts = graph => new Set([...(graph?.notes ?? []).filter(note => note.id !== 'denest-gaps').map(note => [note.id, note.text]),
-  ...[graph, ...Object.values(graph?.subgraphs ?? {})].flatMap(level => [...(level?.nodes ?? []), ...Object.values(level?.layers ?? {}).flatMap(layer => [...(layer?.nodes ?? []), ...(layer?.groups ?? [])])])
-    .flatMap(item => (item.blockNotes ?? []).map(note => [note.id, note.text]))].map(item => JSON.stringify(item)));
-export function newNotes(docs, base, event) {
-  const graph = docs[base + 'graphs/' + event.version], before = noteTexts(docs[base + 'graphs/' + graph?.parent]);
-  return new Set([...noteTexts(graph)].filter(item => !before.has(item)).map(item => JSON.parse(item)[0]));
-}
-function asksForCode(docs, base, event) {
-  const { added, removed, changed, sketch } = event.brief ?? {};
-  return [added, removed, changed, sketch?.added, sketch?.connected, sketch?.removed, sketch?.kinds].some(list => list?.length) || newNotes(docs, base, event).size > 0;
-}
+export const newNotes = (docs, base, event) => { const graph = docs[base + 'graphs/' + event.version]; return newNoteIds(docs[base + 'graphs/' + graph?.parent], graph); };
+const asksAgent = (docs, base, event) => { const graph = docs[base + 'graphs/' + event.version]; return asksForCode(docs[base + 'graphs/' + graph?.parent], graph, event.brief); };
 // A map waits for the agent exactly while it has an open Send.
 function settle(docs) {
   const waiting = new Set();
@@ -36,7 +25,7 @@ function settle(docs) {
     if (at < 0 || (at && path[at - 1] !== '/') || event.handled) continue;
     const base = path.slice(0, at);
     if (event.type === 'revert') docs[path] = { ...event, handled: true };
-    else if (event.type === 'send' && !asksForCode(docs, base, event)) docs[path] = { ...event, handled: true, response: 'Kept on the map' };
+    else if (event.type === 'send' && !asksAgent(docs, base, event)) docs[path] = { ...event, handled: true, response: 'Kept on the map' };
     else if (event.type === 'send') waiting.add(base);
   }
   for (const [path, meta] of Object.entries(docs)) {

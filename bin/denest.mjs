@@ -17,7 +17,7 @@ const help = `denest: a local map of one flow of your code
   denest export [map]          one HTML file of a map, to share   (--out <file>)
   denest redraw [map]          draw a map again from the code as it is now
   denest refine                make a map easier to read: JSON on standard input or in --file, with
-                               {"title", "blocks": {"n3": {"name", "desc"}}, "data": {"code_name": "words"}, "sections": [{"name", "desc", "blocks": ["n3", "n4"]}],
+                               {"title", "blocks": {"n3": {"name", "desc", "when"}}, "data": {"code_name": "words"}, "sections": [{"name", "desc", "blocks": ["n3", "n4"]}],
                                "side": ["n7"]}
   denest name <block>="<name>" give functions plain names, on every map
   denest correct               say what a call really runs; checked against the code, then the map is drawn again

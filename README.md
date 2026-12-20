@@ -2,9 +2,9 @@
 
 See one flow of your code as a small map, change the map, and let your coding agent change the code.
 
-![A map of PhotoImporter.run: find the photos, then for each photo read, resize if asked, find tags and save, then write a report](docs/map.png)
+![A map of importing photos: pick out the photos, then prepare each one and save it to the album, then write the report](docs/map.png)
 
-You ask Claude Code for a map of something, such as "map how an order is placed". DeNest draws it from the code: a few blocks for the steps, with the ifs and loops around them and the data between them. You open it block by block. When you want a change, you add a step, connect it, mark something to remove or write a note, and press **Send**. Claude gets it with your next message, changes the code, and the map is drawn again from the new code.
+You ask Claude Code for a map of something, such as "map how an order is placed". DeNest draws it from the code: a few blocks for the steps, with the ifs and loops around them and the data between them. You open it block by block. When you want a change, you add a step, connect it, mark something to remove or write a note, and press **Send**. (When you only change how the map looks, the button says **Save**.) Claude gets it with your next message, changes the code, and the map is drawn again from the new code.
 
 - **The code draws the map; Claude makes it readable.** Steps, ifs, loops and arrows come from the code. Claude gives them plain names and descriptions and gathers steps into sections, and cannot add or remove any. Where DeNest cannot tell what a call runs, the map says so.
 - **Local.** The map is a page on your own computer. No account, no server elsewhere, no telemetry, no API key.
@@ -42,7 +42,7 @@ Say it in your own words:
 - "Please take care of what I sent", after pressing Send. Any message works.
 - "The map is wrong here: this runs `FastHead`." Claude checks that in the code, and DeNest remembers it for later maps.
 
-On the canvas, double-click a block to open it. **Logic** shows the steps and the data between them, **Flow** what happens in order, and **Calls** who calls whom. Earlier versions are in the menu under History.
+On the canvas, double-click a block to open it, and press **Fit** to see the whole map again. Settings and other small things wait behind "side details". **Logic** shows the steps and the data between them, **Flow** what happens in order, and **Calls** who calls whom. Earlier versions are in the menu under History.
 
 Claude runs the commands for you. To see them, ask it for `denest help`.
 

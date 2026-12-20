@@ -39,7 +39,7 @@ export function createProjectSync({ claude, model, onChange = () => {}, storage 
     await inner.start();
     notify();
   }
-  async function create(title = 'Untitled pipeline') {
+  async function create(title = 'New map') {
     const projectMeta = await db.doc('meta/main').get();
     const id = `p${globalThis.crypto.randomUUID().replaceAll('-','')}`;
     const base = prefix(id);
@@ -69,13 +69,13 @@ export function createProjectSync({ claude, model, onChange = () => {}, storage 
       if (!project.pipelines.length && owner) {
         if (!meta.exists) {
           await db.doc('graphs/v1').set(emptyGraph('v1'));
-          await db.doc('meta/main').set({title:'Pipeline 1',target:'',currentVersion:'v1',status:'waiting_user',summary:'',progress:{}});
+          await db.doc('meta/main').set({title:'Map 1',target:'',currentVersion:'v1',status:'waiting_user',summary:'',progress:{}});
         }
-        await db.doc('pipelines/main').set({title:meta.data()?.title ?? 'Pipeline 1',createdAt:Date.now(),deleted:false});
-        project.pipelines = [{id:'main',title:meta.data()?.title ?? 'Pipeline 1'}];
+        await db.doc('pipelines/main').set({title:meta.data()?.title ?? 'Map 1',createdAt:Date.now(),deleted:false});
+        project.pipelines = [{id:'main',title:meta.data()?.title ?? 'Map 1'}];
       }
-      if (!project.pipelines.length && !owner && meta.exists) project.pipelines=[{id:'main',title:meta.data()?.title ?? 'Pipeline 1'}];
-      if (!available().length && owner) { const id=await create('Pipeline 1'); project.pipelines.push({id,title:'Pipeline 1'}); }
+      if (!project.pipelines.length && !owner && meta.exists) project.pipelines=[{id:'main',title:meta.data()?.title ?? 'Map 1'}];
+      if (!available().length && owner) { const id=await create('Map 1'); project.pipelines.push({id,title:'Map 1'}); }
       unsubscribe = db.collection('pipelines').onSnapshot(snap=>{
         project.pipelines=snap.docs.map(d=>({id:d.id,...d.data()}));
         project.selection=project.selection.filter(id=>items().some(item=>item.id===id)); notify();
@@ -90,7 +90,7 @@ export function createProjectSync({ claude, model, onChange = () => {}, storage 
     },
     selectProjectItems(ids) { if(busy)return; project.selection=[...new Set(ids)].filter(id=>items().some(item=>item.id===id)); notify(); },
     groupProjectItems(title='New group') { return mutate(async()=>{
-      const selected=roots(project.selection); if(!selected.length)throw new Error('Select pipelines or groups first');
+      const selected=roots(project.selection); if(!selected.length)throw new Error('Select maps or groups first');
       const id='g'+globalThis.crypto.randomUUID().replaceAll('-','');
       const parents={...project.parents};
       const common=parents[selected[0]]; if(common && selected.every(key=>parents[key]===common))parents[id]=common;
@@ -124,25 +124,25 @@ export function createProjectSync({ claude, model, onChange = () => {}, storage 
     deleteProjectItems() { return mutate(async()=>{
       const removed=descendants(roots(project.selection));if(!removed.size)return;
       const pipelines=available().filter(p=>removed.has(p.id));
-      for(const p of pipelines){const meta=await db.doc(prefix(p.id)+'meta/main').get();if(['claude_working','executing'].includes(meta.data()?.status))throw new Error('Wait for selected pipelines to finish their work before deleting them.');}
+      for(const p of pipelines){const meta=await db.doc(prefix(p.id)+'meta/main').get();if(['claude_working','executing'].includes(meta.data()?.status))throw new Error('Wait for the selected maps to finish their work before deleting them.');}
       let next=project.activeId;
-      if(removed.has(next))next=available().find(p=>!removed.has(p.id))?.id ?? await create('Pipeline 1');
+      if(removed.has(next))next=available().find(p=>!removed.has(p.id))?.id ?? await create('Map 1');
       for(const p of pipelines)await db.doc('pipelines/'+p.id).update({deleted:true,deletedAt:Date.now()});
       const parents={...project.parents};for(const id of removed)delete parents[id];
       await saveTree(project.groups.filter(g=>!removed.has(g.id)),parents);
       project.selection=[];if(next!==project.activeId)await activate(next);
     }); },
-    switchPipeline(id) { return mutate(async()=>{if (!available().some(p=>p.id===id)) throw new Error('Pipeline not found'); project.selection=[]; await activate(id);}); },
+    switchPipeline(id) { return mutate(async()=>{if (!available().some(p=>p.id===id)) throw new Error('Map not found'); project.selection=[]; await activate(id);}); },
     createPipeline() { return mutate(async()=>activate(await create())); },
     renamePipeline(title) { return mutate(async()=>{
-      title=String(title).trim().slice(0,100); if(!title) throw new Error('Enter a pipeline name');
+      title=String(title).trim().slice(0,100); if(!title) throw new Error('Enter a name');
       await db.doc(prefix(project.activeId)+'meta/main').update({title});
       await db.doc('pipelines/'+project.activeId).update({title});
     }); },
     deletePipeline() { return mutate(async()=>{
-      if (['claude_working','executing'].includes(inner.state.meta?.status)) throw new Error('Wait for this pipeline’s work to finish before deleting it.');
+      if (['claude_working','executing'].includes(inner.state.meta?.status)) throw new Error('Wait for this map’s work to finish before deleting it.');
       const id=project.activeId;
-      const next=available().find(p=>p.id!==id)?.id ?? await create('Pipeline 1');
+      const next=available().find(p=>p.id!==id)?.id ?? await create('Map 1');
       await db.doc('pipelines/'+id).update({deleted:true,deletedAt:Date.now()});
       await activate(next);
     }); },

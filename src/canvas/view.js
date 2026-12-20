@@ -1,5 +1,5 @@
-import { ROOT, getLevel, levelPath, levelKeys, diffGraphs, danglingPointers, findItem } from './graph.js';
-import { NODE_W, NODE_H, NOTE_W, nodeWidth, nodeHeight, noteWidth, wrapText, noteHeight, hasGraphChanges } from './model.js';
+import { ROOT, getLevel, levelPath, levelKeys, diffGraphs, danglingPointers, findItem, asksForCode } from './graph.js';
+import { NODE_W, NODE_H, NOTE_W, nodeWidth, nodeHeight, noteWidth, wrapText, noteHeight, hasGraphChanges, normalizeGraph } from './model.js';
 import { mountCanvasWorkspace } from './workspace.js';
 import { mountTouchGestures } from './touch.js';
 import { searchItems, searchCanvas } from './search.js';
@@ -198,18 +198,18 @@ const SHELL = `
 </header>
 <div id="status" class="status" data-testid="status" role="status"></div>
 <main class="body">
-  <aside class="pipelines" aria-label="Project pipelines">
-    <button id="toggle-pipelines" aria-expanded="true" title="Collapse pipelines">◀ <span>Pipelines</span></button>
+  <aside class="pipelines" aria-label="Maps of this project">
+    <button id="toggle-pipelines" aria-expanded="true" title="Collapse maps">◀ <span>Maps</span></button>
     <div id="pipeline-content">
-      <h3>Project pipelines</h3>
-      <button id="new-pipeline" data-testid="new-pipeline">New pipeline</button>
-      <div id="pipeline-list" role="navigation" aria-label="Pipelines"></div>
+      <h3>Maps of this project</h3>
+      <button id="new-pipeline" data-testid="new-pipeline">New empty map</button>
+      <div id="pipeline-list" role="navigation" aria-label="Maps"></div>
     </div>
   </aside>
   <div class="graph-space">
     <div class="graph-heading">
-      <button id="title" title="Double-click to rename pipeline">Pipeline</button>
-      <input id="pipeline-name" aria-label="Pipeline name" maxlength="100" hidden />
+      <button id="title" title="Double-click to rename">Map</button>
+      <input id="pipeline-name" aria-label="Map name" maxlength="100" hidden />
     <div id="crumbs" data-testid="crumbs"></div>
     </div>
   <div class="stage" id="stage">
@@ -241,17 +241,17 @@ const SHELL = `
     <div id="panel" data-testid="panel">
     <div id="project-selection-area" hidden>
       <h3 id="project-selection-title">Project selection</h3>
-      <button id="clear-project-selection">Back to pipeline</button>
+      <button id="clear-project-selection">Back to the map</button>
       <p id="project-selection-summary"></p>
       <button id="group-project-items">Group</button>
       <button id="ungroup-project-items">Ungroup</button>
       <button id="delete-project-items" class="danger">Delete selection</button>
       <form id="rename-project-group" hidden><label>Group name <input id="project-group-name" maxlength="100"></label><button>Rename group</button></form>
-      <div id="delete-project-confirm" hidden><p>Delete the selected pipelines and groups, including all nested contents? Pipeline history is retained for recovery.</p><button id="confirm-project-delete" class="danger">Delete selection and contents</button><button id="cancel-project-delete">Cancel</button></div>
+      <div id="delete-project-confirm" hidden><p>Delete the selected maps and groups, with everything in them?</p><button id="confirm-project-delete" class="danger">Delete selection and contents</button><button id="cancel-project-delete">Cancel</button></div>
     </div>
-    <div class="sidebar-area" id="pipeline-area" aria-label="Pipeline">
-    <h3 class="scope-title">Pipeline</h3>
-    <div class="tabs" role="tablist" aria-label="Pipeline views">
+    <div class="sidebar-area" id="pipeline-area" aria-label="Map">
+    <h3 class="scope-title">Map</h3>
+    <div class="tabs" role="tablist" aria-label="Map views">
       <button data-tab="chat" data-testid="tab-chat">Chat</button>
       <button data-tab="notes" data-testid="tab-notes">Canvas notes</button>
       <button data-tab="manage" data-testid="tab-manage">Manage</button>
@@ -266,11 +266,11 @@ const SHELL = `
       </section>
       <section data-pane="notes" hidden><ul id="notes-list" data-testid="notes-list"></ul></section>
       <section data-pane="manage" hidden>
-        <h3>Manage pipeline</h3>
-        <p>Double-click the name above the graph to rename this pipeline.</p>
-        <button id="delete-pipeline" class="danger">Delete pipeline</button>
+        <h3>This map</h3>
+        <p>Double-click the name above the graph to rename this map.</p>
+        <button id="delete-pipeline" class="danger">Delete map</button>
         <div id="delete-pipeline-confirm" hidden>
-          <p>Remove this pipeline from the project? Saved history is retained for recovery.</p>
+          <p>Delete this map?</p>
           <button id="confirm-delete-pipeline" class="danger">Delete</button>
           <button id="cancel-delete-pipeline">Cancel</button>
         </div>
@@ -279,11 +279,11 @@ const SHELL = `
     </div>
     <div class="sidebar-area" id="selection-area" aria-label="Selection" hidden>
       <h3 class="scope-title" id="selection-title"></h3>
-      <button id="back-to-pipeline">← Back to pipeline</button>
+      <button id="back-to-pipeline">← Back to the map</button>
       <div class="tabs" role="tablist" aria-label="Selection views">
         <button data-tab="details" data-testid="tab-details">Details</button>
         <button data-tab="blocknotes" data-testid="tab-blocknotes">Notes</button>
-        <button data-tab="sub" data-testid="tab-sub">Sub-pipeline</button>
+        <button data-tab="sub" data-testid="tab-sub">Inside</button>
       </div>
       <div class="scope-content">
       <section data-pane="details" hidden><div id="details" data-testid="details"></div></section>
@@ -322,8 +322,8 @@ export function mountApp(root, model, sync) {
     const collapsed = $('.pipelines').classList.toggle('collapsed');
     $('#pipeline-content').hidden = collapsed;
     $('#toggle-pipelines').setAttribute('aria-expanded', String(!collapsed));
-    $('#toggle-pipelines').title = collapsed ? 'Expand pipelines' : 'Collapse pipelines';
-    $('#toggle-pipelines').innerHTML = collapsed ? '▶' : '◀ <span>Pipelines</span>';
+    $('#toggle-pipelines').title = collapsed ? 'Expand maps' : 'Collapse maps';
+    $('#toggle-pipelines').innerHTML = collapsed ? '▶' : '◀ <span>Maps</span>';
   };
   $('#new-pipeline').onclick = () => sync.createPipeline();
   const collapsedGroups=new Set();
@@ -663,9 +663,17 @@ export function mountApp(root, model, sync) {
       // A frame whose blocks moved is measured when it is drawn; here its blocks and some room around them stand for it.
       ...groups.filter(g => g.w && !g.members.every(id => hidden.has(id))).flatMap(g => {
         const held = nodes.filter(n => g.members.includes(n.id) && !hidden.has(n.id) && (side || !n.side));
+        if (closed.some(c => c.by !== 'agent' && c.members.length < g.members.length && c.members.every(id => g.members.includes(id)))) return [...held.map(n => ({ ...n, ...logicSize(n) })), ...closed.filter(c => c.members.every(id => g.members.includes(id))).map(c => ({ x: c.x, y: c.y + (c.h - 64) / 2, w: 230, h: 64 }))].map(b => ({ x: b.x - 50, y: b.y - 64, w: b.w + 100, h: b.h + 114 }));
         return held.some(n => n.moved || n.rewired) ? held.map(n => ({ x: n.x - 50, y: n.y - 64, w: logicSize(n).w + 100, h: logicSize(n).h + 114 })) : [{ x: g.x, y: g.y - 14, w: g.w, h: g.h + 14 }];
       })];
     return boxes.length ? { left: Math.min(...boxes.map(b => b.x)), top: Math.min(...boxes.map(b => b.y)), right: Math.max(...boxes.map(b => b.x + b.w)), bottom: Math.max(...boxes.map(b => b.y + b.h)) } : null;
+  }
+  // An opened section comes close enough to read; Fit shows the whole map again.
+  function showGroup(id) {
+    const g = logicPlaced(logicOf(st().graph, st().view.level)).groups.find(item => item.id === id);
+    if (!g?.w) return fit();
+    const pad = 60, zoom = Math.max(0.2, Math.min(1, (svg.clientWidth - 2 * pad) / g.w, (svg.clientHeight - 2 * pad - 90) / g.h));
+    model.setViewport({ zoom, panX: svg.clientWidth / 2 - (g.x + g.w / 2) * zoom, panY: (svg.clientHeight - 40) / 2 - (g.y + g.h / 2) * zoom });
   }
   function fitLogic() {
     const layer = logicOf(st().graph, st().view.level);
@@ -703,10 +711,15 @@ export function mountApp(root, model, sync) {
         spots.push({ x, y, score: hits(x, y) * 10 + (flat ? 0 : 1) + Math.abs(t - 0.5) });
       }
     }
-    if (!spots.length) { const [ax, ay] = points[0] ?? [0, 0], [bx, by] = points.at(-1) ?? [0, 0]; spots.push({ x: (ax + bx) / 2, y: (ay + by) / 2, score: 0 }); }
+    // No run has room for all of it: the start of the name on the longest flat run, or none. The details have it all.
+    if (!spots.length) {
+      const runs = points.slice(1).map((p, i) => [points[i], p]).filter(([a, b]) => a[1] === b[1]).sort((a, b) => Math.abs(b[1][0] - b[0][0]) - Math.abs(a[1][0] - a[0][0]));
+      const room = runs.length ? Math.floor((Math.abs(runs[0][1][0] - runs[0][0][0]) - 34) / 6.3) : 0;
+      return room < 4 || room >= text.length ? null : pillAt([runs[0][0], runs[0][1]], clip(text, room - 1), taken);
+    }
     const best = spots.sort((a, b) => a.score - b.score)[0];
     taken.push({ x: best.x - width / 2 - 3, y: best.y - height / 2 - 2, w: width + 6, h: height + 4 });
-    return { x: best.x, y: best.y, width };
+    return { x: best.x, y: best.y, width, text };
   }
   // An arrow whose end block was moved is drawn again here: out of its block's right side, into the other's left side,
   // around both when it has to go back.
@@ -721,7 +734,7 @@ export function mountApp(root, model, sync) {
   const GROUP_WORD = { loop: ['↻', 'Repeats'], branch: ['⑂', 'Either / or'], path: ['→', 'One path'], together: ['∥', 'Runs together'], try: ['⚠', 'May fail'], plain: ['▢', 'Group'], user: ['▢', 'Group'] };
   const groupWord = kind => GROUP_WORD[kind] ?? GROUP_WORD.plain;
   const kindWord = n => ({ input: '', portal: '', result: '', error: '', region: n.group === 'choice' ? 'several options · opens' : n.group && n.group !== 'plain' ? `${groupWord(n.group)[0]} ${groupWord(n.group)[1].toLowerCase()} · opens` : 'part of this function', library: n.library ? `${n.library} call` : 'library call',
-    component: unknownCall(n) ? 'object call · not known' : 'object call', store: 'stored on the object', folded: 'folded group · double-click to open' }[n.kind] ?? (unknownCall(n) ? 'step · not known' : n.uncertain ? 'step · not certain' : 'step'));
+    component: unknownCall(n) ? 'object call · not known' : 'object call', store: 'stored on the object', folded: 'double-click to open' }[n.kind] ?? (unknownCall(n) ? 'step · not known' : n.uncertain ? 'step · not certain' : 'step'));
   // Ends of a level drawn as pills, with a caption saying what they are.
   const pillCaption = n => ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
   // base: a version to compare with (new blocks marked).
@@ -827,7 +840,8 @@ export function mountApp(root, model, sync) {
       out += `<g class="${cls}" data-id="${esc(e.id)}" data-kind="edge" data-flow="1" data-logic="1" data-testid="logic-edge-${esc(e.id)}"><path class="hit" d="${d}"/><path class="line" d="${d}" marker-end="url(#arrow)"${lineStyle ? ` style="${lineStyle}"` : ''}/></g>`;
       if (text) {
         const at = pillAt(e.points, clip(text, 28), taken);
-        pills += `<g class="edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus ? ' dim' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}" data-id="${esc(e.id)}" data-kind="edge" data-flow="1" data-logic="1"><g class="pill"><rect x="${at.x - at.width / 2}" y="${at.y - 9}" width="${at.width}" height="18" rx="9"${look.color ? ` style="stroke:${esc(look.color)}"` : ''}/><text x="${at.x}" y="${at.y + 4}" text-anchor="middle"${look.color ? ` style="fill:${esc(look.color)}"` : ''}>${esc(clip(text, 28))}</text></g></g>`;
+        if (!at) continue;
+        pills += `<g class="edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus ? ' dim' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}" data-id="${esc(e.id)}" data-kind="edge" data-flow="1" data-logic="1"><g class="pill"><title>${esc((e.carries ?? [e.label]).filter(Boolean).join(', '))}</title><rect x="${at.x - at.width / 2}" y="${at.y - 9}" width="${at.width}" height="18" rx="9"${look.color ? ` style="stroke:${esc(look.color)}"` : ''}/><text x="${at.x}" y="${at.y + 4}" text-anchor="middle"${look.color ? ` style="fill:${esc(look.color)}"` : ''}>${esc(at.text)}</text></g></g>`;
       }
     }
     out += pills;
@@ -841,7 +855,7 @@ export function mountApp(root, model, sync) {
         : `<text class="title" x="16" y="${sub ? 26 : h / 2 + 4}"${ink}>${esc(clip(n.label, 26))}</text>${sub ? `<text class="sub" x="16" y="44"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.75"` : ''}>${esc(sub)}</text>` : ''}`;
       const count = n.kind === 'folded' ? n.count : inner ? (logicOf(state.graph, n.child)?.nodes ?? inner.nodes ?? []).filter(m => !['input', 'portal', 'result', 'error'].includes(m.kind)).length : 0;
       const chip = inner && !pill ? `<g class="chip"><rect x="${w - 86}" y="${h - 9}" width="74" height="18" rx="9"/><text x="${w - 49}" y="${h + 4}" text-anchor="middle">${n.kind === 'folded' ? '▸' : '⤵'} ${count} inside</text></g>` : '';
-      const when = n.when && !pill && framedBy.get(n.id) !== n.when ? `<g class="when"><title>${esc(n.when)}</title><rect x="12" y="-9" width="${Math.min(w - 24, clip(n.when, 30).length * 5.8 + 16)}" height="17" rx="8.5"/><text x="20" y="3">${esc(clip(n.when, 30))}</text></g>` : '';
+      const when = n.when && !pill && framedBy.get(n.id) !== n.when ? `<g class="when"><title>In the code: ${esc(n.when)}</title><rect x="12" y="-9" width="${Math.min(w - 24, clip(n.whenName ?? n.when, 30).length * 5.8 + 16)}" height="17" rx="8.5"/><text x="20" y="3">${esc(clip(n.whenName ?? n.when, 30))}</text></g>` : '';
       const ports = (n.ins ?? []).map((_, i, list) => `<circle class="port" cx="0" cy="${h * (i + 1) / (list.length + 1)}" r="4"/>`).join('')
         + (n.outs ?? []).map((_, i, list) => `<circle class="port" cx="${w}" cy="${h * (i + 1) / (list.length + 1)}" r="4"/>`).join('');
       // Marks: your sketch, marked to remove, new since the compared version, notes on it.
@@ -1110,7 +1124,7 @@ export function mountApp(root, model, sync) {
     if (t.dataset?.phaseClose) { ui.openPhases.delete(t.dataset.phaseClose); ui.drag = null; render(); return; }
     if (t.dataset?.noteMore) { ui.drag = null; const id = t.dataset.noteMore; ui.openNotes.has(id) ? ui.openNotes.delete(id) : ui.openNotes.add(id); render(); return; }
     if (t.dataset?.sideToggle) { ui.drag = null; ui.showSide = !ui.showSide; render(); return; }
-    if (t.dataset?.fold) { ui.drag = null; act({ type: 'updateLayerGroup', layer: 'logic', id: t.dataset.fold, patch: { folded: true } }); return; }
+    if (t.dataset?.fold) { ui.drag = null; act({ type: 'updateLayerGroup', layer: 'logic', id: t.dataset.fold, patch: { folded: true } }); fit(); return; }
     if (t.dataset?.handle) { ui.drag = { kind: 'connect', from: t.dataset.handle, start: p }; return; }
     if (t.dataset?.pointerFrom) { ui.drag = { kind: 'point', note: t.dataset.pointerFrom, start: p }; return; }
     if (t.classList?.contains('edge-end')) { ui.drag = { kind: 'reroute', edge: t.dataset.edge, end: t.dataset.end, start: p }; return; }
@@ -1241,7 +1255,7 @@ export function mountApp(root, model, sync) {
       if(id){
         if(!st().selection.includes(id))model.select([id]);
         actions.push(['Details',()=>{ui.selectionTab='details';renderPanel();workspace.revealSelection(true);}]);
-        if(kind==='node')actions.push(['Block notes',()=>{ui.selectionTab='blocknotes';renderPanel();workspace.revealSelection(true);}],['Inner pipeline',()=>{ui.selectionTab='sub';renderPanel();workspace.revealSelection(true);}]);
+        if(kind==='node')actions.push(['Block notes',()=>{ui.selectionTab='blocknotes';renderPanel();workspace.revealSelection(true);}],['Inside',()=>{ui.selectionTab='sub';renderPanel();workspace.revealSelection(true);}]);
         actions.push(['Select multiple',()=>{ui.touchMulti=true;touchSelectionDone.hidden=false;}]);
         if(kind==='node')actions.push(['Duplicate',()=>act({type:'duplicateNodes',ids:st().selection})]);
         if(st().selection.filter(x=>level().nodes.some(n=>n.id===x)).length>1)actions.push(['Group selection',()=>$('#group').click()]);
@@ -1251,7 +1265,7 @@ export function mountApp(root, model, sync) {
         actions.push(['Add block',()=>act({type:'addNode',x:round(p.x-NODE_W/2),y:round(p.y-NODE_H/2)})],
           ['Add note',()=>{const r=act({type:'addNote',x:round(p.x-NOTE_W/2),y:round(p.y),text:'New note'});if(r?.id)startEdit('note',r.id);}]);
         if(st().selection.length)actions.push(['Clear selection',()=>model.select([])]);
-        actions.push(['Fit pipeline',fit]);
+        actions.push(['Fit map',fit]);
       }
       ui.lastClick=null;workspace.showContext(point,id?'Selection actions':'Canvas actions',actions);
     }
@@ -1294,7 +1308,7 @@ export function mountApp(root, model, sync) {
     const t = document.elementFromPoint(e.clientX, e.clientY) ?? e.target;
     const item = t.closest?.('#viewport [data-kind]');
     if (item?.dataset.logic && item.dataset.kind === 'edge') { startEdit('edge', item.dataset.id); return; }
-    if (item?.dataset.logic && item.dataset.kind === 'group' && item.dataset.folded) { act({ type: 'updateLayerGroup', layer: 'logic', id: item.dataset.id, patch: { folded: false } }); return; }
+    if (item?.dataset.logic && item.dataset.kind === 'group' && item.dataset.folded) { act({ type: 'updateLayerGroup', layer: 'logic', id: item.dataset.id, patch: { folded: false } }); showGroup(item.dataset.id); return; }
     if (item?.dataset.logic && item.dataset.kind === 'group') { startEdit('group', item.dataset.id); return; }
     if (item?.dataset.flow) { openFlowNode(item.dataset.id); return; }
     if (!item && readOnlyFlow()) return;
@@ -1328,7 +1342,7 @@ export function mountApp(root, model, sync) {
     const graph = st().graph;
     const holds = key => getLevel(graph, key)?.nodes.some(n => n.id === link.node);
     const key = link.level && holds(link.level) ? link.level : levelKeys(graph).find(holds);
-    if (!key) { flash('The linked block is no longer in this pipeline'); return; }
+    if (!key) { flash('The linked block is no longer on this map'); return; }
     model.enterLevel(key);
     const n = getLevel(graph, key).nodes.find(x => x.id === link.node), zoom = Math.max(st().view.zoom, 0.8);
     // In Flow, land on the same function's Flow box when it has one; otherwise show it in Calls.
@@ -1430,7 +1444,7 @@ export function mountApp(root, model, sync) {
   $('#zoom-out').onclick = () => model.zoomAt(svg.clientWidth / 2, svg.clientHeight / 2, 1 / 1.2);
   $('#undo').onclick = () => model.undo();
   $('#redo').onclick = () => model.redo();
-  $('#send').onclick = () => sync.send(); // ping must stay synchronous inside this click
+  $('#send').onclick = () => { const kept = ui.hasChanges && !ui.asks; if (sync.send() && kept) flash('Saved. Nothing was asked of your agent'); };
   $('#version').onchange = () => { ui.pick = $('#version').value; renderTop(); };
   $('#revert').onclick = async () => {
     const target = ui.pick;
@@ -1442,7 +1456,7 @@ export function mountApp(root, model, sync) {
   };
   $('#compare').onchange = () => { ui.compareWith = $('#compare').checked ? $('#compare-base').value || null : null; render(); };
   $('#compare-base').onchange = () => { if ($('#compare').checked) { ui.compareWith = $('#compare-base').value || null; render(); } };
-  $('#export-json').onclick = () => sync.exportFile(`${sync.state.meta?.title ?? 'pipeline'}.json`, JSON.stringify(st().graph, null, 2));
+  $('#export-json').onclick = () => sync.exportFile(`${sync.state.meta?.title ?? 'map'}.json`, JSON.stringify(st().graph, null, 2));
   $('#export-png').onclick = () => exportPng();
   $('#chat-form').onsubmit = (e) => {
     e.preventDefault();
@@ -1485,7 +1499,7 @@ export function mountApp(root, model, sync) {
     ctx.scale(2, 2);
     ctx.drawImage(img, 0, 0);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-    await sync.exportFile(`${sync.state.meta?.title ?? 'pipeline'}.png`, blob);
+    await sync.exportFile(`${sync.state.meta?.title ?? 'map'}.png`, blob);
   }
 
   // ---------- top bar + status ----------
@@ -1516,7 +1530,7 @@ export function mountApp(root, model, sync) {
   function renderTop() {
     const s = sync.state;
     const state = st();
-    $('#title').textContent = s.meta?.title ?? 'Pipeline';
+    $('#title').textContent = s.meta?.title ?? 'Map';
     const ids = Object.keys(s.versions).sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
     const options = ids.map((id) => `<option value="${esc(id)}">${esc(id)} · ${esc(AUTHORS[s.versions[id].author] ?? s.versions[id].author ?? '')}</option>`).join('');
     const version = $('#version');
@@ -1537,9 +1551,11 @@ export function mountApp(root, model, sync) {
     const send = $('#send');
     send.hidden = s.mode === 'readonly' || s.mode === 'offline';
     const base=s.versions[s.loaded];
-    if(ui.changeGraph!==state.graph||ui.changeBase!==base){ui.changeGraph=state.graph;ui.changeBase=base;ui.hasChanges=hasGraphChanges(state.graph,base);}
+    if(ui.changeGraph!==state.graph||ui.changeBase!==base){ui.changeGraph=state.graph;ui.changeBase=base;ui.hasChanges=hasGraphChanges(state.graph,base);ui.asks=ui.hasChanges&&asksForCode(base&&normalizeGraph(base),state.graph);}
     send.disabled = !live || s.project?.busy || s.meta?.status === 'claude_working' || !ui.hasChanges;
-    send.title=ui.hasChanges?'Send your board changes to the coding agent':'No unsent board changes';
+    const saves = ui.hasChanges && !ui.asks, word = saves ? 'Save' : 'Send';
+    if (send.querySelector('span')?.textContent !== word) { send.querySelector('span').textContent = word; send.setAttribute('aria-label', word); }
+    send.title = saves ? 'Keep how the map looks. Nothing is asked of your agent' : ui.hasChanges ? 'Ask your agent for these changes' : 'No changes yet';
     $('#zoom-label').textContent = `${Math.round(state.view.zoom * 100)}%`;
     for (const id of ['#export-json', '#export-png']) $(id).hidden = !sync.canExport();
     const path = levelPath(state.graph, state.view.level);
@@ -1559,7 +1575,7 @@ export function mountApp(root, model, sync) {
       $('#pipeline-area').hidden=true;$('#selection-area').hidden=true;
       const groups=project.groups??[], singleGroup=projectSelected.length===1&&groups.find(g=>g.id===projectSelected[0]);
       $('#project-selection-title').textContent=singleGroup?singleGroup.title:`${projectSelected.length} project items selected`;
-      $('#project-selection-summary').textContent='Group pipelines and groups, or drag the selection into a group in the project list.';
+      $('#project-selection-summary').textContent='Group maps and groups, or drag the selection into a group in the project list.';
       const disabled=project.busy||sync.state.mode!=='live';
       for(const id of ['group-project-items','delete-project-items','confirm-project-delete','project-group-name'])$('#'+id).disabled=disabled;
       $('#ungroup-project-items').disabled=disabled||!projectSelected.some(id=>groups.some(g=>g.id===id));
@@ -1699,7 +1715,7 @@ export function mountApp(root, model, sync) {
         <label>Code reference<input data-field="ref" data-testid="detail-ref" value="${esc(item.ref ?? '')}"></label>
         <div><button data-act="duplicate">Duplicate</button> <button data-act="delete">Delete</button></div>`;
       if (item.by === 'agent') box.insertAdjacentHTML('afterbegin', '<p class="agent-note">Added by the coding agent, not mapped by DeNest.</p>');
-      if (item.link) box.insertAdjacentHTML('afterbegin', `<p class="link-note">Stands for a block shown ${item.link.pipeline ? 'in another pipeline' : 'on another level'}. <button data-act="jump">${icon('jump')}<span>Go there</span></button></p>`);
+      if (item.link) box.insertAdjacentHTML('afterbegin', `<p class="link-note">Stands for a block shown ${item.link.pipeline ? 'on another map' : 'on another level'}. <button data-act="jump">${icon('jump')}<span>Go there</span></button></p>`);
     } else {
       box.innerHTML = `<label>Label<input data-field="label" data-testid="detail-label" value="${esc(item.label ?? '')}"></label><button data-act="delete">Delete</button>`;
     }
@@ -1758,7 +1774,7 @@ export function mountApp(root, model, sync) {
     const ins = layer.edges.filter(e => e.to === n.id).map(e => row(e, e.from)).join('') || '<div class="muted">Nothing</div>';
     const outs = layer.edges.filter(e => e.from === n.id).map(e => row(e, e.to)).join('') || '<div class="muted">Nothing</div>';
     const style = n.style ?? {}, swatches = (list, current, attr) => list.map(c => `<button type="button" class="${c ? '' : 'auto'}" ${attr}="${c}" aria-pressed="${(current ?? '') === c}" title="${c || 'Default'}"${c ? ` style="background:${c}"` : ''}></button>`).join('');
-    $('#details').innerHTML = `<p class="flow-kind">${esc(kind)}${n.when ? ' · runs ' + esc(n.when) : ''}${n.uncertain && n.group !== 'choice' ? ' · not certain' : ''}</p>
+    $('#details').innerHTML = `<p class="flow-kind">${esc(kind)}${n.when ? ' · runs ' + esc(n.whenName ? `${n.whenName} (${n.when})` : n.when) : ''}${n.uncertain && n.group !== 'choice' ? ' · not certain' : ''}</p>
       ${n.by === 'user' ? `<p class="muted">Your sketch: Send asks the coding agent to build this step.</p>` : n.removed ? `<p class="muted">Marked to remove: Send asks the coding agent to take this step out.</p>` : n.renamedFrom ? `<p class="muted">${n.namedBy === 'agent' ? `In the code: <code>${esc(n.renamedFrom)}</code>` : `Renamed from “${esc(n.renamedFrom)}”.`}</p>` : ''}
       ${['input', 'portal'].includes(n.kind) ? '' : `<label>Name <input data-logic-name value="${esc(n.label)}" maxlength="60"></label>`}
       ${['input', 'portal'].includes(n.kind) ? `<p class="flow-desc">${esc(n.desc || '')}</p>` : `<label>${n.by === 'user' ? 'What it should do' : 'Description'}<textarea data-logic-desc rows="3" placeholder="${n.by === 'user' ? 'Describe the step for the agent' : 'What this step does'}">${esc(n.desc || '')}</textarea></label>`}
@@ -1890,7 +1906,7 @@ export function mountApp(root, model, sync) {
     const bg = e.target.closest?.('[data-logic-group-bg]'), border = e.target.closest?.('[data-logic-group-border]');
     if (bg || border) { e.stopImmediatePropagation(); groupPatch({ style: { ...(g.style ?? {}), ...(bg ? { bg: bg.dataset.logicGroupBg } : { border: border.dataset.logicGroupBorder }) } }); return; }
     if (e.target.closest?.('[data-logic-group-reset]')) { e.stopImmediatePropagation(); groupPatch({ style: null }); return; }
-    if (e.target.closest?.('[data-logic-fold]')) { e.stopImmediatePropagation(); groupPatch({ folded: !g.folded }); }
+    if (e.target.closest?.('[data-logic-fold]')) { e.stopImmediatePropagation(); const opens = g.folded; groupPatch({ folded: !opens }); if (opens) showGroup(g.id); else fit(); }
   }, true);
   $('#details').addEventListener('change', (e) => {
     const g = anyGroup(st().selection[0]);
@@ -1933,7 +1949,7 @@ export function mountApp(root, model, sync) {
     const id = state.selection[0];
     const n = id && (findItem(state.graph, state.view.level, 'node', id) ?? logicNode(id));
     const box = $('#sub');
-    if (!n) { box.innerHTML = '<p>Select a block to see its inner pipeline.</p>'; return; }
+    if (!n) { box.innerHTML = '<p>Select a block to see what is inside.</p>'; return; }
     if (n.child && state.graph.subgraphs[n.child]) {
       // A Logic block's inside lists its Logic blocks (ends and dotted links left out).
       const sub = state.graph.subgraphs[n.child], inner = logicNode(id) ? (sub.layers?.logic?.nodes ?? []).filter(x => !['input', 'portal', 'result', 'error'].includes(x.kind)) : sub.nodes;
@@ -1998,11 +2014,11 @@ export function mountApp(root, model, sync) {
     if (!r) return;
     closeFinder();
     if (r.kind === 'note') {
-      if (r.pipelineId && r.pipelineId !== (sync.state.project?.activeId ?? 'main')) { flash('Open that pipeline to see the note'); sync.switchPipeline(r.pipelineId); return; }
+      if (r.pipelineId && r.pipelineId !== (sync.state.project?.activeId ?? 'main')) { flash('Open that map to see the note'); sync.switchPipeline(r.pipelineId); return; }
       model.enterLevel(r.level); ui.selectionTab = 'details'; model.select([r.id]); return;
     }
     if (r.layer === 'logic') {
-      if (r.pipelineId && r.pipelineId !== (sync.state.project?.activeId ?? 'main')) { flash('Open that pipeline to see the block'); sync.switchPipeline(r.pipelineId); return; }
+      if (r.pipelineId && r.pipelineId !== (sync.state.project?.activeId ?? 'main')) { flash('Open that map to see the block'); sync.switchPipeline(r.pipelineId); return; }
       ui.layer = 'logic';
       jumpToLogic({ level: r.level, node: r.id });
       return;

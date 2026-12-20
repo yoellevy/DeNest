@@ -24,13 +24,13 @@ export function mountCanvasWorkspace(root, model, sync, refreshPanel, renderIcon
   function show(name){if(name==='menu')menuView='main';open=open===name?null:name;if(open==='manage'){
     model.select([]);sync.selectProjectItems?.([]);$(`[data-tab="${open}"]`).click();
   }refresh();}
-  const picker=button('Pipelines ▾',()=>show('projects'));picker.id='project-picker';picker.setAttribute('aria-expanded','false');
+  const picker=button('Maps ▾',()=>show('projects'));picker.id='project-picker';picker.setAttribute('aria-expanded','false');
   const menuButton=button('',()=>show('menu'),'more');menuButton.id='board-menu-toggle';menuButton.setAttribute('aria-label','Board menu');
-  const title=$('#title');title.title='Double-click to rename pipeline';
+  const title=$('#title');title.title='Double-click to rename';
   header.insertBefore(picker,header.querySelector('.spacer'));header.insertBefore(title,picker);header.insertBefore($('#pipeline-name'),picker);
   header.append(menuButton);
-  menuMain.append(make('h3','menu-heading','Pipeline'));
-  for(const [text,name,glyph] of [['History','history','history'],['Manage pipeline','manage','settings']])menuMain.append(button(text,()=>show(name),glyph));
+  menuMain.append(make('h3','menu-heading','Map'));
+  for(const [text,name,glyph] of [['History','history','history'],['Rename or delete','manage','settings']])menuMain.append(button(text,()=>show(name),glyph));
   menuMain.append($('#tidy'));
   const exportButton=button('Export',()=>{menuView='export';refresh();},'download');exportButton.id='open-export';exportButton.insertAdjacentHTML('beforeend',renderIcon('right'));menuMain.append(exportButton);
   menuMain.append(make('div','menu-separator'),button('Settings',()=>show('settings'),'settings'));
@@ -121,7 +121,7 @@ export function mountCanvasWorkspace(root, model, sync, refreshPanel, renderIcon
       contextPoint=point;
       open='touch';dismissed=selectionKey();touchMenu.replaceChildren(make('h3','',title));
       const x=button('×',close);x.classList.add('popup-close');x.setAttribute('aria-label','Close actions');touchMenu.append(x);
-      const actionIcons={'Details':'settings','Block notes':'note','Inner pipeline':'group','Select multiple':'group','Duplicate':'duplicate','Group selection':'group','Delete selection':'trash','Add block':'block','Add note':'note','Clear selection':'ungroup','Fit pipeline':'fit'};
+      const actionIcons={'Details':'settings','Block notes':'note','Inside':'group','Select multiple':'group','Duplicate':'duplicate','Group selection':'group','Delete selection':'trash','Add block':'block','Add note':'note','Clear selection':'ungroup','Fit map':'fit'};
       for(const [label,fn] of actions)touchMenu.append(button(label,()=>{close();fn();},actionIcons[label]));
       touchMenu.scrollTop=0;refresh();
     }

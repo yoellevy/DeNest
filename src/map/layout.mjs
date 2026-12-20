@@ -15,7 +15,7 @@ export async function layoutLevel(layer) {
   // Each frame sits in the smallest frame holding all its blocks; each block in the smallest frame holding it.
   const parentGroup = g => groups.find(o => o !== g && g.members.every(m => o.members.includes(m)) && (o.members.length > g.members.length || groups.indexOf(o) > groups.indexOf(g)));
   const containers = new Map([[null, { id: 'root', children: [] }]]);
-  for (const g of groups) containers.set(g, { id: 'frame:' + g.id, children: [], layoutOptions: { 'elk.padding': '[top=36,left=22,bottom=22,right=22]', 'elk.layered.spacing.nodeNodeBetweenLayers': '70' } });
+  for (const g of groups) containers.set(g, { id: 'frame:' + g.id, children: [], layoutOptions: { 'elk.padding': '[top=36,left=22,bottom=22,right=22]', 'elk.layered.spacing.nodeNodeBetweenLayers': '98' } });
   for (const g of groups) containers.get(parentGroup(g) ?? null).children.push(containers.get(g));
   const portIndex = (list, label) => Math.max(0, (list ?? []).indexOf(label));
   for (const n of layer.nodes) {
@@ -30,7 +30,7 @@ export async function layoutLevel(layer) {
   const root = containers.get(null);
   root.layoutOptions = {
     'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.edgeRouting': 'ORTHOGONAL', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-    'elk.layered.spacing.nodeNodeBetweenLayers': '90', 'elk.spacing.nodeNode': '34', 'elk.layered.spacing.edgeNodeBetweenLayers': '22',
+    'elk.layered.spacing.nodeNodeBetweenLayers': '98', 'elk.spacing.nodeNode': '34', 'elk.layered.spacing.edgeNodeBetweenLayers': '22',
     'elk.spacing.edgeEdge': '14', 'elk.layered.mergeEdges': 'true', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   };
   root.edges = layer.edges.map(e => ({ id: e.id,

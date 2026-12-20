@@ -167,10 +167,11 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
   return write(store, async docs => {
     const current = currentGraph(docs, id), graph = structuredClone(current), all = levels(graph), kept = [];
     const items = all.flatMap(level => [...layerNodes(level), ...(level.layers?.logic?.groups ?? [])]);
-    for (const [key, { name, desc }] of Object.entries(blocks)) {
+    for (const [key, { name, desc, when }] of Object.entries(blocks)) {
       const item = items.find(entry => entry.id === key) ?? fail(`${key} is not on this map`, 404);
       if (item.by === 'user' || (item.renamedFrom && item.namedBy !== 'agent')) { kept.push(item.label); continue; }
       if (name) { item.renamedFrom ??= item.label; item.label = text(name, `The name of ${key}`, 60); item.namedBy = 'agent'; if (item.renamedFrom === item.label) { delete item.renamedFrom; delete item.namedBy; } }
+      if (when) { if (!item.when) fail(`${key} has no condition to name`); item.whenName = text(when, `The condition of ${key}`, 40); }
       if (desc) { item.desc = text(desc, `The description of ${key}`, 300); item.descEdited = true; }
     }
     // Words for the data on the arrows, by its name in the code.

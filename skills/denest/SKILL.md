@@ -1,6 +1,6 @@
 ---
 name: denest
-description: Draw a map of one flow of this code on a local canvas (steps, ifs, loops and the data between them), and handle what the developer sends back from it. Use when the developer asks to map, draw, show, visualize or plan a flow, when a message carries a DeNest canvas request, or when they say a map is wrong.
+description: Draw a map of one flow of this code on a local canvas (steps, ifs, loops and the data between them), and handle what the developer sends back from it. Not for plain questions about the code. Use when the developer asks to map, draw, show, visualize or plan a flow, when a message carries a DeNest canvas request, or when they say a map is wrong.
 ---
 
 # DeNest
@@ -29,6 +29,11 @@ Requests arrive with the developer's next message (or run `denest requests`).
 
 ## Correct a map
 `denest correct --block n4 --runs Fast --evidence app/settings.py:3` says what a call really runs. DeNest checks the name at that line, keeps the correction for later maps and draws the map again. For a dictionary of choices repeat `--runs key=Class`. Add `--said "<their words>"` when it comes from the developer. Then tell them in one sentence what DeNest understood, and ask whether it is right.
+
+## Questions about the code: Graphify, not DeNest
+For where something is, who calls it or what a change affects, use [Graphify](https://github.com/Graphify-Labs/graphify) when the project has it (`graphify-out/graph.json`), unless the developer asks otherwise: `graphify def|callers|callees|affected|outline NAME`, `graphify query "<question>"`. Exit code 3 means the name is ambiguous: choose from the list it prints. Do not draw a map just to answer a question.
+
+DeNest works without Graphify. It uses Graphify's graph only for **calls-only** maps of languages it does not read itself (Go, Java, Rust and others); when that is needed and missing, it prints how to add it. Ask the developer before installing anything. Always build with no AI: set `GRAPHIFY_BACKEND=none`, then `graphify extract . --code-only` the first time and `graphify update .` after code changes. Never connect its hosted service. On a calls-only map say so, and do not fill in steps, ifs or loops yourself.
 
 ## Keep in mind
 - Maps are files in `.denest/` in the project. Before adding `.denest/` to the project's `.gitignore`, ask.

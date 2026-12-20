@@ -583,7 +583,7 @@ export function mountApp(root, model, sync) {
       const name = button.dataset.layer, available = here.includes(name);
       button.setAttribute('aria-selected', String(name === shown));
       button.disabled = !available;
-      button.title = available ? titles[name] : `${name === 'logic' ? 'Logic' : 'Flow'} is not available here: map this flow again to get it`;
+      button.title = available ? titles[name] : `${name === 'logic' ? 'Logic' : 'Flow'} is not available here`;
     }
   }
   // Flow draws its own boxes: steps, either/or diamonds, closed phases, loop and "inside" frames, dashed when unsure.

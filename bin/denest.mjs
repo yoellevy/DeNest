@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // denest: the commands. Everything runs on this computer; the only network address used is the local server's.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -14,6 +14,7 @@ const help = `denest: a local map of one flow of your code
   denest requests              what the developer sent from the canvas
   denest done <request>        mark it done and draw the map again from the new code   (--note "<one sentence>")
                                (--unchanged when no change to the code is needed)
+  denest export [map]          one HTML file of a map, to share   (--out <file>)
   denest redraw [map]          draw a map again from the code as it is now
   denest name <block>="<name>" give blocks plain names
   denest correct               say what a call really runs; checked against the code, then the map is drawn again
@@ -27,7 +28,7 @@ const help = `denest: a local map of one flow of your code
 
   --map <map> chooses the map (default: the newest), --root <folder> the project (default: here).`;
 
-const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
+const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
   runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
   unchanged: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 
@@ -54,7 +55,7 @@ async function main() {
     return;
   }
   if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
-  if (!['map', 'open', 'read', 'requests', 'done', 'redraw', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+  if (!['map', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
 
   const { mapText, requestText } = await import('../src/text.mjs');
   const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
@@ -63,6 +64,12 @@ async function main() {
   if (command === 'read') {
     const { docs } = readStore(root), id = pickMap(docs, rest[0] ?? values.map), graph = currentGraph(docs, id);
     return console.log(`Map "${docs['pipelines/' + id].title}" (${id}), version ${graph.id}. Drawn from the code; do not add to it.\n${mapText(graph, values.level) || `There is no level ${values.level}`}`);
+  }
+  if (command === 'export') {
+    const { docs } = readStore(root), { exportPage } = await import('../src/server/page.mjs'), id = pickMap(docs, rest.join(' ') || values.map), title = docs['pipelines/' + id].title;
+    const file = resolve(values.out ?? `${title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'map'}.html`);
+    writeFileSync(file, exportPage(title, currentGraph(docs, id)));
+    return console.log(`Saved ${file}. It opens without DeNest. It holds names, paths, descriptions and your notes from this map, no code.`);
   }
   if (command === 'requests') {
     const { docs } = readStore(root), open = pendingRequests(docs);
@@ -76,7 +83,7 @@ async function main() {
 
   if (command === 'map') {
     const drawn = await work.createMap(project, rest.join(' '));
-    return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, drawn.summary, ...(drawn.notSeen ? ['Not seen: ' + drawn.notSeen] : []),
+    return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, drawn.summary, ...(drawn.notSeen ? [(drawn.notSeen.startsWith('Calls only') ? '' : 'Not seen: ') + drawn.notSeen] : []),
       ...(drawn.alternatives.length ? ['Other starts that fit: ' + drawn.alternatives.join('; ')] : []), '', mapText(drawn.graph, 'root')].join('\n'));
   }
   const { docs } = await store.read();

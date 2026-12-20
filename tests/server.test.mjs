@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { startServer } from '../src/server/server.mjs';
-import { buildPage } from '../src/server/page.mjs';
+import { buildPage, exportPage } from '../src/server/page.mjs';
 import { SEED } from './fixtures/seed.js';
 import { createSync } from '../src/canvas/sync.js';
 import { createModel } from '../src/canvas/model.js';
@@ -70,6 +70,20 @@ test('the page is complete on its own and loads nothing from elsewhere', () => {
   const page = buildPage();
   assert.doesNotMatch(page, /^\s*(import|export)\s/m);
   assert.doesNotMatch(page, /(src|href)="https?:|denest\.ai|\/api\/projects|Claude(?!Session|\()/);
+});
+
+test('an exported map holds this map only, connects to nothing and cannot be broken out of', async () => {
+  const graph = { ...structuredClone(SEED['graphs/v1']), id: 'v3' };
+  graph.nodes[0].label = '</script><script>alert(1)</script>\u2028';
+  const page = exportPage('My <map>', graph);
+  assert.ok(!page.includes('alert(1)</script>') && !page.includes('fetch('));
+  assert.match(page, /Content-Security-Policy" content="default-src 'none'/);
+  const context = vm.createContext({ window: {}, structuredClone, queueMicrotask });
+  vm.runInContext(/<body><script>([\s\S]*?)<\/script>/.exec(page)[1], context);
+  const sync = createSync({ claude: context.window.claude, model: createModel(emptyGraph()), pipelineId: 'map', storage: { get: () => null, set() {}, remove() {} } });
+  assert.equal(await (await context.window.claude.use('user')).isOwner(), false);
+  assert.equal((await (await context.window.claude.use('db')).doc('pipelines/map/graphs/v1').get()).data().nodes[0].label, graph.nodes[0].label);
+  sync.stop();
 });
 
 test('real browser adapter sends edits, takes a redraw and reverts', async t => {

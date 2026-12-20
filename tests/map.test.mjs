@@ -193,3 +193,32 @@ test('commands: map starts the local server, read and requests work without it, 
   assert.equal(await readFile(join(p.root, '.denest', 'workspace.json'), 'utf8'), '{"id":"old"}');
   assert.equal(Object.keys(readStore(p.root).docs).length, 3);
 });
+
+// A Go project as Graphify 0.9.131 writes it (schema 1), cut to what is read from it.
+const go = { 'main.go': 'package main\n\nfunc main() {\n\tHandleOrder("a")\n}\n\nfunc HandleOrder(id string) {\n\tprice(id)\n\tstore.Save(id)\n}\n\nfunc price(id string) int {\n\treturn lookup(id)\n}\n\nfunc lookup(id string) int { return 1 }\n', 'store.go': 'package main\n\ntype Store struct{}\n\nfunc (s *Store) Save(id string) {}\n' };
+const node = (id, label, source_file, line, extra = {}) => ({ id, label, source_file, source_location: 'L' + line, _callable: true, ...extra });
+const calls = (source, target, line, confidence = 'EXTRACTED') => ({ source, target, relation: 'calls', source_location: 'L' + line, confidence });
+const goGraph = { graph: { schema_version: 1 }, nodes: [node('m', 'main()', 'main.go', 3), node('h', 'HandleOrder()', 'main.go', 7), node('p', 'price()', 'main.go', 12), node('l', 'lookup()', 'main.go', 16), node('s', 'Store', 'store.go', 3, { _callable_class: true }), node('v', '.Save()', 'store.go', 5),
+  { id: 'f', label: 'main.go', source_file: 'main.go', source_location: 'L1' }, node('js', 'helper()', 'tool.mjs', 1)],
+  links: [calls('m', 'h', 4), calls('h', 'p', 8), calls('h', 'v', 9, 'INFERRED'), calls('p', 'l', 13), { source: 's', target: 'v', relation: 'method' }, { source: 'f', target: 'm', relation: 'contains' }] };
+test('a language DeNest does not read: a calls-only map from Graphify\'s graph, or how to get one', async t => {
+  const p = await project(t, go);
+  await assert.rejects(createMap(p, 'HandleOrder'), /Not supported yet: 2 Go files.*pip install graphifyy.*GRAPHIFY_BACKEND=none/);
+  await p.write('graphify-out/graph.json', JSON.stringify(goGraph));
+  const { id, graph, notSeen } = await createMap(p, 'HandleOrder');
+  assert.ok(validateGraph(currentGraph(p.docs(), id)).ok);
+  assert.deepEqual(graph.nodes.map(n => [n.label, n.ref]).sort(), [['HandleOrder', 'main.go:7'], ['Store.Save', 'store.go:5'], ['lookup', 'main.go:16'], ['price', 'main.go:12']].sort());
+  assert.ok(!graph.layers, 'no Logic or Flow is made up');
+  assert.match(notSeen, /^Calls only.*\.go/); assert.equal(graph.notes[0].text, notSeen);
+  assert.equal(graph.edges.find(edge => edge.ref === 'main.go:9').confidence, 'likely');
+  assert.match(mapText(graph, 'root'), /HandleOrder @ main\.go:7 \| calls: /);
+  assert.ok((await refresh(p, id)).redrawn);
+  // Beside code it does read, only a request that names the Go function goes there.
+  await p.write('tool.mjs', leaf('helper') + `export function runTool(x) {\n  const a = helper(x);\n  return helper(a);\n}\n`);
+  assert.equal((await createMap(p, 'runTool')).entry, 'tool.mjs::runTool');
+  assert.equal((await createMap(p, 'HandleOrder')).entry, 'main.go::HandleOrder');
+  await p.write('graphify-out/graph.json', JSON.stringify({ ...goGraph, graph: { schema_version: 2 } }));
+  assert.equal((await createMap(p, 'runTool')).entry, 'tool.mjs::runTool', 'a Graphify file it cannot use is no obstacle');
+  await rm(join(p.root, 'tool.mjs'));
+  await assert.rejects(createMap(p, 'HandleOrder'), /format this version of DeNest does not know/);
+});

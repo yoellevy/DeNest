@@ -7,6 +7,7 @@ import { extractFacts } from '../read/facts.mjs';
 import { buildGraph } from './resolve.mjs';
 import { chooseEntry, flowMap, overviewMap, fileMap, defaultLabel } from './select.mjs';
 import { layoutLogic } from './layout.mjs';
+import { graphifyGraph, howToAdd, outdated } from './graphify.mjs';
 
 const fail = (message, status = 422) => { throw Object.assign(Error(message), { status }); };
 export const dataFolder = root => join(root, '.denest');
@@ -36,11 +37,31 @@ export function gapText(gaps, problems) {
   return parts.join(' ');
 }
 
+// Whether the request names a function of this graph, written as in the code.
+const names = (graph, intent) => { const words = new Set(intent.match(/[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/g) ?? []); return [...graph.units.values()].some(unit => unit.kind !== 'class' && (words.has(unit.qname) || (words.has(unit.name) && unit.name.length > 3))); };
+
+// A language DeNest does not read: who calls whom, from Graphify's graph, and the map says that this is all it shows.
+async function callsOnly(root, graph, intent, from, version) {
+  if (!intent.trim() && !from) fail('Say which function to start from: DeNest does not read this language itself, so it has no overview of it');
+  const start = from && graph.units.get(from), entry = start || chooseEntry(graph, intent || String(from).split('::').at(-1));
+  if (!entry) fail('No function matches this request. Name a function or a file');
+  const result = flowMap(graph, entry.id, { intent });
+  const notSeen = `Calls only: this is who calls whom, read by Graphify. DeNest does not read .${graph.languages.join(', .')} files itself, so the order of steps, ifs, loops and data are not shown.` +
+    (await outdated(root, graph) ? ' The code changed after Graphify read it: run "graphify update ." with GRAPHIFY_BACKEND=none, then draw the map again.' : '');
+  result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], text: notSeen });
+  result.graph.engine = { mode: 'flow', source: 'graphify', entry: entry.id, intent: intent.slice(0, 500), factsVersion: version };
+  return { graph: result.graph, mode: 'flow', entry: entry.id, notSeen, alternatives: start ? [] : (entry.alternatives ?? []).map(unit => `${unit.qname} (${unit.path}:${unit.start})`),
+    summary: `Calls from ${defaultLabel(entry)} (${result.units} functions reached).${from && !start ? ` It starts here because ${String(from).split('::').at(-1)} is no longer in the code.` : ''}` };
+}
+
 // A flow from the function the intent names best, or an overview when there is no intent. from: a redraw starts where
 // the map started, however its request was worded.
 export async function map(root, intent = '', { from = null } = {}) {
-  const { graph, version, problems } = await readProject(root);
-  if (!graph.units.size) fail(problems.notes.join(' ') || 'There is no code here that DeNest can read');
+  const { graph, version, problems } = await readProject(root), unread = problems.notes.some(note => note.startsWith('Not supported yet'));
+  // A Graphify file that cannot be used never stands in the way of code DeNest reads itself.
+  const calls = unread ? await graphifyGraph(root).catch(error => { if (!graph.units.size) throw error; return null; }) : null;
+  if (calls?.units.size && (!graph.units.size || (from ? calls.units.has(from) : names(calls, intent) && !names(graph, intent)))) return callsOnly(root, calls, intent, from, version);
+  if (!graph.units.size) fail([...problems.notes, ...(unread ? [howToAdd] : [])].join(' '));
   if (!intent.trim() && !from) {
     const result = overviewMap(graph);
     result.graph.engine = { mode: 'overview', entry: null, intent: '', factsVersion: version };
@@ -59,7 +80,8 @@ export async function map(root, intent = '', { from = null } = {}) {
 
 // The inside of a box: a deeper flow from a function, or the functions of a file. Null when the code is gone.
 export async function expand(root, source, { startNode = 0, startEdge = 0 } = {}) {
-  const { graph } = await readProject(root), options = { startNode, startEdge };
+  const { graph: own } = await readProject(root), options = { startNode, startEdge };
+  const graph = source?.unit && !own.units.has(source.unit) ? await graphifyGraph(root) ?? own : own;
   const result = source?.unit && graph.units.has(source.unit) ? flowMap(graph, source.unit, { depth: 1, ...options }) : source?.file ? fileMap(graph, source.file, options) : null;
   if (!result?.graph.nodes.length) return null;
   return layoutLogic(result.graph);

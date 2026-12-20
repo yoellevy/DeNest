@@ -6,6 +6,8 @@ import { allIds, getLevel, levelKeys, nextId, validateGraph } from '../canvas/gr
 import { baseOf, currentGraph, fail, findNode, layerNodes, levels, pendingRequests } from './maps.mjs';
 import { boundedRead } from '../read/scanner.mjs';
 import { carryEdits, crosses } from './carry.mjs';
+import { exactUnit } from './units.mjs';
+import { draftGraph, recheckDraft } from './draft.mjs';
 import { arrangeLevel } from './layout.mjs';
 import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
 
@@ -61,6 +63,30 @@ export async function createMap({ root, store }, intent = '') {
   return { id, title, ...drawn };
 }
 
+// A map of instructions, as the agent read them and DeNest checked them. With map: that map, read again.
+export async function createDraft({ root, store }, wording, { map: into = null, request = null, note = '' } = {}) {
+  const { graph, title } = await draftGraph(root, wording), at = Date.now(), id = into ?? 'p' + randomUUID().replaceAll('-', '').slice(0, 12), summary = `Read from ${graph.engine.sources.join(', ')}.`;
+  if (!into) {
+    await write(store, docs => ({ operations: [
+      { op: 'create', path: `pipelines/${id}/graphs/v1`, data: { ...graph, id: 'v1', author: 'claude' } },
+      { op: 'create', path: `pipelines/${id}/meta/main`, data: { title, target: '', currentVersion: 'v1', status: 'waiting_user', statusText: '', summary, progress: {}, createdAt: at } },
+      { op: 'create', path: `pipelines/${id}`, data: { title, createdAt: at, deleted: false } }] }));
+    return { id, title, graph };
+  }
+  return write(store, async docs => {
+    const before = currentGraph(docs, id);
+    if (before?.engine?.mode !== 'draft') fail('That map was drawn from code. Use denest redraw for it');
+    const sent = request && pendingRequests(docs).find(item => item.id === request);
+    if (request && !sent) fail(`There is no open request ${request}`, 404);
+    if (sent && sent.graph.engine?.factsVersion === graph.engine.factsVersion) fail('The instructions have not changed since this map was read, so the request stays open. Draft again after your edits are saved');
+    const next = structuredClone(graph);
+    carryEdits(before, next);
+    const { version, operations } = publish(docs, id, { ...next }, note || 'Your agent read the instructions again.');
+    operations[0].data.author = 'claude';
+    return { operations: [...operations, ...(request ? [handled(id, request, note || 'Done')] : [])], result: { id, title, graph: next, version } };
+  });
+}
+
 function attachInside(graph, node, { nodes, edges, groups, subgraphs, layers }) {
   node.child = 'sub:' + node.id;
   graph.subgraphs = { ...(graph.subgraphs ?? {}), ...subgraphs, [node.child]: { nodes, edges, groups, ...(layers ? { layers } : {}) } };
@@ -99,6 +125,11 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
   const { docs } = await store.read(), before = currentGraph(docs, id);
   if (!before) fail('That map does not exist', 404);
   const close = requestIds.map(item => handled(id, item, summary ?? 'Done'));
+  if (before.engine?.mode === 'draft') return write(store, async docs => {
+    const { graph, gone } = await recheckDraft(root, before), text = summary ?? (gone.length ? `The file no longer says: ${gone.join(', ')}.` : 'Every block is still in the file.');
+    const { version, operations } = publish(docs, id, graph, text);
+    return { operations: [...operations, ...close], result: { redrawn: true, draft: true, graph, version, gone, changed: gone.length > 0 } };
+  });
   if (before.engine?.mode !== 'flow') {
     await write(store, () => ({ operations: [...close, { op: 'update', path: baseOf(id) + 'meta/main', data: { status: 'waiting_user', statusText: summary ?? '' } }] }));
     return { redrawn: false, graph: before };
@@ -137,6 +168,7 @@ export async function finishRequest(project, requestId, note = '', { unchanged =
   const asked = (request.brief?.sketch?.removed ?? []).filter(item => item.kind === 'block').map(item => findNode(request.graph, item.id)).filter(node => node && unitOf(node));
   const summary = note || (request.type === 'explain' ? 'Your agent answered your question.' : 'Your agent made the change.');
   if (request.type === 'explain') { await project.store.commit([handled(request.map, requestId, summary), { op: 'update', path: baseOf(request.map) + 'meta/main', data: { statusText: summary.slice(0, 200) } }]); return { map: request.map, redrawn: false }; }
+  if (!unchanged && request.graph.engine?.mode === 'draft') fail(`This map was read from ${request.graph.engine.sources.join(', ')}. After your edits are saved, read it again: denest draft --request ${requestId} (the same ids for steps that stay)`);
   if (!unchanged && request.graph.engine?.factsVersion === (await readProject(project.root)).version)
     fail('The code has not changed since this map was drawn, so the request stays open. Run done after your edits are saved. If no change is needed, add --unchanged and say why with --note');
   const result = await refresh(project, request.map, { summary, requestIds: [requestId] });
@@ -221,17 +253,6 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
 }
 
 // ---------- corrections: what a call in the code really runs, checked against the code before it is kept ----------
-
-function exactUnit(graph, query) {
-  const text = query.trim(), units = [...graph.units.values()], at = /^(.+):(\d+)$/.exec(text.replaceAll('\\', '/'));
-  if (at) {
-    const line = Number(at[2]), unit = units.filter(item => item.path === at[1] && item.start <= line && item.end >= line).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
-    return unit ?? fail(`Nothing is defined at ${text}`);
-  }
-  const same = units.filter(unit => unit.qname === text), found = same.length ? same : units.filter(unit => unit.qname.endsWith('.' + text) && unit.kind !== 'module');
-  if (found.length === 1) return found[0];
-  fail(found.length ? `Several are named ${text}; say which by path:line: ${found.slice(0, 8).map(unit => `${unit.path}:${unit.start}`).join(', ')}` : `This project has no class or function named ${text}`);
-}
 
 // Whether each name stands at the lines given as evidence. Imports, comments and the definition itself prove nothing.
 async function checkEvidence(root, evidence, names) {

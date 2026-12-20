@@ -100,6 +100,7 @@ const SVG_CSS = `
 .logic-frame.frame-plain > rect, .logic-frame.frame-user > rect { fill: none; stroke: var(--line); stroke-dasharray: none; }
 .note .note-more, .side-toggle text { cursor: pointer; } .side-toggle text { fill: var(--muted); font: 12px system-ui, sans-serif; } .side-toggle rect { fill: var(--panel); stroke: var(--line); }
 .logic-node.side { opacity: .8; }
+.node.logic-node.drafted .body { stroke: #a78bda; stroke-dasharray: 2 3; } .node.logic-node.drafted.selected .body { stroke: var(--accent); } .node.logic-node.drafted.stale .body { stroke: var(--removed, #bd4f62); }
 .logic-frame .badge .fold { fill: var(--muted); cursor: pointer; }
 .logic-frame.removed > rect { fill: none; opacity: .35; stroke-dasharray: 2 6; } .logic-frame.removed .badge { opacity: .5; } .logic-frame.removed .badge .fold { display: none; }
 .logic-node.kind-folded .body { stroke: color-mix(in srgb, var(--accent) 55%, var(--line)); stroke-width: 1.5; stroke-dasharray: 6 3; }
@@ -733,10 +734,10 @@ export function mountApp(root, model, sync) {
   const EDGE_DASH = { solid: 'none', dashed: '7 5', dotted: '1.5 5' };
   const GROUP_WORD = { loop: ['↻', 'Repeats'], branch: ['⑂', 'Either / or'], path: ['→', 'One path'], together: ['∥', 'Runs together'], try: ['⚠', 'May fail'], plain: ['▢', 'Group'], user: ['▢', 'Group'] };
   const groupWord = kind => GROUP_WORD[kind] ?? GROUP_WORD.plain;
-  const kindWord = n => ({ input: '', portal: '', result: '', error: '', region: n.group === 'choice' ? 'several options · opens' : n.group && n.group !== 'plain' ? `${groupWord(n.group)[0]} ${groupWord(n.group)[1].toLowerCase()} · opens` : 'part of this function', library: n.library ? `${n.library} call` : 'library call',
+  const kindWord = n => n.drafted && n.kind === 'step' ? (n.stale ? 'no longer in the file' : n.room ? 'from instructions · runs code' : 'from instructions') : ({ input: '', portal: '', result: '', error: '', region: n.group === 'choice' ? 'several options · opens' : n.group && n.group !== 'plain' ? `${groupWord(n.group)[0]} ${groupWord(n.group)[1].toLowerCase()} · opens` : 'part of this function', library: n.library ? `${n.library} call` : 'library call',
     component: unknownCall(n) ? 'object call · not known' : 'object call', store: 'stored on the object', folded: 'double-click to open' }[n.kind] ?? (unknownCall(n) ? 'step · not known' : n.uncertain ? 'step · not certain' : 'step'));
   // Ends of a level drawn as pills, with a caption saying what they are.
-  const pillCaption = n => ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
+  const pillCaption = n => n.drafted && n.when ? clip(n.when, 28) : ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
   // base: a version to compare with (new blocks marked).
   // The agent's words for data names (denest refine); the code names stay in the details.
   const plain = label => { const words = st().graph.words ?? {}; return words[label] ?? String(label ?? '').split(', ').map(part => words[part] ?? part).join(', '); };
@@ -864,7 +865,7 @@ export function mountApp(root, model, sync) {
       const notes = n.blockNotes?.filter(x => x.status !== 'resolved').length ?? 0;
       const noteMark = notes ? `<g class="note-count"><title>${notes} notes on this block</title><rect x="${pill ? 8 : w - 46}" y="${h - 9}" width="32" height="18" rx="9"/><text x="${pill ? 24 : w - 30}" y="${h + 4}" text-anchor="middle">✎ ${notes}</text></g>` : '';
       const handle = sel.has(n.id) && !n.removed && !['result', 'error'].includes(n.kind) ? `<circle class="handle" data-handle="${esc(n.id)}" cx="${w + 14}" cy="${h / 2}" r="7"><title>Drag to another block to connect</title></circle>` : '';
-      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}${n.side ? ' side' : ''}`;
+      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}${n.side ? ' side' : ''}${n.drafted ? ' drafted' : ''}${n.stale ? ' stale' : ''}`;
       out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${stack}${body}${title}${ports}${chip}${when}${tagMark}${noteMark}${handle}</g>`;
     }
     if (aside.size) {
@@ -1787,6 +1788,7 @@ export function mountApp(root, model, sync) {
       </div>
       ${ui.wrongOpen === n.id ? `<div class="map-wrong"><label>What is wrong?<textarea data-logic-wrong-text rows="3" maxlength="1000" placeholder="For example: there are 4 heads, not 2"></textarea></label>
         <div class="flow-actions"><button data-logic-wrong-send class="primary">Tell your agent</button><button data-logic-wrong-cancel>Cancel</button></div><p class="muted">This corrects the map, not your code. Your agent checks the code, and DeNest draws the map again.</p></div>` : ''}
+      ${n.quote ? `<p class="muted">Read from instructions by your agent${n.stale ? '. <strong>The file no longer says this</strong>' : ''}: “${esc(n.quote)}”${n.runs ? `. Runs <code>${esc(n.runs)}</code>` : ''}</p>` : ''}
       ${n.told ? `<div class="told"><p>${n.told.from === 'developer' ? 'You said this' : 'Your coding agent found this'}${n.told.checked ? `${n.told.from === 'developer' ? '. The names are in the code' : ', and it was checked in the code'}${n.told.evidence?.length ? ': ' + n.told.evidence.slice(0, 3).map(place => `<code>${esc(place)}</code>`).join(', ') : ''}.` : '. The code does not confirm it yet.'}</p><button data-logic-forget="${esc(n.told.id)}">Forget this</button></div>` : ''}
       <h4>Takes in</h4><div class="logic-io">${ins}</div>
       <h4>Gives out</h4><div class="logic-io">${outs}</div>
@@ -1881,7 +1883,7 @@ export function mountApp(root, model, sync) {
     const flow = !!flowGroup(g.id), layer = flow ? flowOf(st().graph, st().view.level) : logicOf(st().graph, st().view.level), name = id => layer.nodes.find(x => x.id === id)?.label ?? id;
     const kind = g.kind === 'user' ? 'plain' : g.kind, [mark, word] = flow ? ['▢', { loop: 'Repeats', inside: 'Runs inside a call', phase: 'Phase' }[g.kind] ?? 'Frame'] : groupWord(kind), look = g.style ?? {};
     const swatches = (list, current, attr) => list.map(c => `<button type="button" class="${c ? '' : 'auto'}" ${attr}="${c}" aria-pressed="${(current ?? '') === c}" title="${c || 'Default'}"${c ? ` style="background:${c}"` : ''}></button>`).join('');
-    const said = g.by === 'user' ? (kind === 'plain' ? 'Your group: it only changes the map.' : `Your group, marked "${word}": Send asks the coding agent to make the code work this way.`)
+    const said = g.quote ? `Read from instructions by your agent: “${esc(g.quote)}”` : g.by === 'user' ? (kind === 'plain' ? 'Your group: it only changes the map.' : `Your group, marked "${word}": Send asks the coding agent to make the code work this way.`)
       : g.by === 'agent' && !g.kindFrom && !g.removed ? 'A section your agent made. The steps inside are from the code.'
       : g.removed ? 'Ungrouped: the steps stay; only the frame is gone from your map.'
       : g.kindFrom ? `You changed this from "${groupWord(g.kindFrom)[1]}" to "${word}": Send asks the coding agent to change the code.` : g.renamedFrom ? `${g.namedBy === 'agent' ? 'In the code:' : 'Renamed from'} “${esc(g.renamedFrom)}”.` : '';

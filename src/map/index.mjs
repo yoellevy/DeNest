@@ -1,8 +1,9 @@
 // Engine entry: reads the project on this computer and turns a request into a map. Nothing here writes a map or talks
 // to the network; src/map/project.mjs keeps maps, src/read reads code.
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { safeRelativePath } from '../read/schema.mjs';
 import { extractFacts } from '../read/facts.mjs';
 import { buildGraph } from './resolve.mjs';
 import { chooseEntry, flowMap, overviewMap, fileMap, defaultLabel } from './select.mjs';
@@ -37,6 +38,16 @@ export function gapText(gaps, problems) {
   return parts.join(' ');
 }
 
+// A file the request names. Never answered with a flow from somewhere else.
+async function namedFile(root, intent) {
+  for (const [token] of intent.matchAll(/[\w@.-]+(?:[\/\\][\w@.-]+)*\.[A-Za-z]{1,8}\b/g)) {
+    const path = token.replaceAll('\\', '/').replace(/^\.\//, ''), there = safeRelativePath(path) && (await stat(join(root, path)).catch(() => null))?.isFile();
+    if (there) return path;
+    if (/\.mdx?$/i.test(path)) fail(`There is no file ${path} in this project. Give the path from the project folder`);
+  }
+  return null;
+}
+
 // Whether the request names a function of this graph, written as in the code.
 const names = (graph, intent) => { const words = new Set(intent.match(/[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/g) ?? []); return [...graph.units.values()].some(unit => unit.kind !== 'class' && (words.has(unit.qname) || (words.has(unit.name) && unit.name.length > 3))); };
 
@@ -61,13 +72,19 @@ export async function map(root, intent = '', { from = null } = {}) {
   // A Graphify file that cannot be used never stands in the way of code DeNest reads itself.
   const calls = unread ? await graphifyGraph(root).catch(error => { if (!graph.units.size) throw error; return null; }) : null;
   if (calls?.units.size && (!graph.units.size || (from ? calls.units.has(from) : names(calls, intent) && !names(graph, intent)))) return callsOnly(root, calls, intent, from, version);
+  const file = from ? null : await namedFile(root, intent), inFile = file ? [...graph.units.values()].filter(unit => unit.path === file && unit.kind !== 'class') : [];
+  if (file && !inFile.length && !(calls && [...calls.units.values()].some(unit => unit.path === file)))
+    fail(/\.(?:mdx?|markdown|txt|json|ya?ml|toml)$/i.test(file) ? `${file} holds instructions, not code, so DeNest cannot read its steps itself. Read the file, then say what its flow is with: denest draft` : `DeNest cannot read a flow from ${file}${extname(file) ? '' : ' (no extension)'}. Name a function or a code file`);
   if (!graph.units.size) fail([...problems.notes, ...(unread ? [howToAdd] : [])].join(' '));
   if (!intent.trim() && !from) {
     const result = overviewMap(graph);
     result.graph.engine = { mode: 'overview', entry: null, intent: '', factsVersion: version };
     return { graph: result.graph, mode: 'overview', notSeen: problems.notes.join(' '), alternatives: [], summary: `Overview of ${result.units} functions in ${result.graph.nodes.length} areas.` };
   }
-  const start = from && graph.units.get(from), entry = start || chooseEntry(graph, intent || String(from).split('::').at(-1));
+  const start = from && graph.units.get(from), calling = unit => (graph.edges.get(unit.id)?.length ?? 0) + (unit.entry ? 5 : 0);
+  let entry = start || chooseEntry(graph, intent || String(from).split('::').at(-1));
+  // A request for a file starts in that file, unless it also names a function.
+  if (inFile.length && entry?.path !== file && !names(graph, intent)) entry = inFile.sort((a, b) => calling(b) - calling(a))[0];
   if (!entry) fail('No function matches this request. Name a function, file, route or tool');
   const result = flowMap(graph, entry.id, { intent }), notSeen = gapText(result.gaps, problems);
   if (notSeen) result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], brief: result.gaps.unresolved ? `${result.gaps.unresolved} call${result.gaps.unresolved > 1 ? 's' : ''} could not be followed` : 'Some files could not be read', text: 'What DeNest could not see in this flow: ' + notSeen });

@@ -1,6 +1,6 @@
 ---
 name: denest
-description: Draw a map of one flow of this code on a local canvas (steps, ifs, loops and the data between them), and handle what the developer sends back from it. Not for plain questions about the code. Use when the developer asks to map, draw, show, visualize or plan a flow, when a message carries a DeNest canvas request, or when they say a map is wrong.
+description: Draw a map of one flow on a local canvas (steps, ifs, loops and the data between them), from code or from the instructions of a skill, prompt, agent or plugin, and handle what the developer sends back from it. Not for plain questions about the code. Use when the developer asks to map, draw, show, visualize or plan a flow, when a message carries a DeNest canvas request, or when they say a map is wrong.
 ---
 
 # DeNest
@@ -41,6 +41,29 @@ EOF
 - **Only wording and grouping.** You cannot add steps, ifs or arrows here. Say only what the code shows; leave a name as it is when you are not sure. If a step or if is missing, tell the developer, or use `denest correct`.
 
 Names the developer gave are kept. All of it stays when the map is drawn again; after `denest done` or `redraw`, name only what is new. `denest name n3="…"` gives a function a name on every map.
+
+## Map a skill, a prompt or an agent's instructions
+An agent's loop written in code is mapped with `denest map` like any other code. A flow written in prose (`SKILL.md`, a prompt or agent file, `hooks.json`, a workflow in YAML) cannot be read exactly, so you read it and DeNest checks you. Read the whole file, then:
+
+```
+denest draft <<'EOF'
+{"title": "Reviewing a change",
+ "blocks": [
+  {"id": "read_diff", "name": "Read the change", "desc": "Looks at what is different.", "at": "skills/review/SKILL.md:12", "quote": "Read the diff"},
+  {"id": "fix", "name": "Fix the tests", "at": "skills/review/SKILL.md:14", "quote": "fix the failing tests", "when": "if tests fail", "runs": "scripts/check.py"},
+  {"id": "report", "name": "Report", "kind": "result", "at": "skills/review/SKILL.md:20-22", "quote": "write a short report"}],
+ "arrows": [{"from": "read_diff", "to": "fix", "label": "changed files"}, {"from": "fix", "to": "report"}],
+ "frames": [{"kind": "loop", "name": "Until the tests pass", "at": "skills/review/SKILL.md:15", "quote": "repeat until they pass", "blocks": ["fix"]}]}
+EOF
+```
+
+- **Only what the file says.** Each block and frame quotes words that stand at its line; DeNest refuses others. If the file does not say what happens next, do not guess an arrow's meaning: tell the developer it is unclear. That is often the most useful thing the map shows.
+- One flow, 4 to 12 blocks. Frames: `loop`, `branch` (either/or, around one `path` each), `together`, `try`. A loop is a frame, not an arrow back.
+- `runs` names the script or function of this project a step starts. The block then opens into the exact map of that code.
+- Give good names at once; `denest refine` is for sections and side details if there are many blocks.
+- Tell the developer it is your reading of the file, and that an agent following it may still choose otherwise.
+
+A canvas request on such a map asks to change the instructions. Edit the file, then run `denest draft --request <id> --note "…"` with the whole flow again, keeping the ids of steps that stay. After other edits use `--map <map>`; `denest redraw` only checks that the quotes are still there.
 
 ## Handle a request from the canvas
 Requests arrive with the developer's next message (or run `denest requests`).

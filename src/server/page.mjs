@@ -15,6 +15,8 @@ export function buildPage({ adapter = read('server/browser.js'), head = '' } = {
 
 // One map as a file that opens anywhere, to look at and not to send: its current version only, and no connection at all.
 export function exportPage(title, graph) {
+  graph = structuredClone(graph);
+  for (const level of [graph, ...Object.values(graph.subgraphs ?? {})]) for (const item of [...(level.layers?.logic?.nodes ?? []), ...(level.layers?.logic?.groups ?? [])]) delete item.quote;
   const docs = { 'pipelines/map': { title }, 'pipelines/map/meta/main': { title, currentVersion: 'v1', status: 'waiting_user', statusText: 'A shared map' }, 'pipelines/map/graphs/v1': { ...graph, id: 'v1', parent: null } };
   const data = JSON.stringify(docs).replace(/[<\u2028\u2029]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
   const head = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">`;

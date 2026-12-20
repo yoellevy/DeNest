@@ -26,7 +26,7 @@ To try your copy in a project, start Claude Code there with `claude --plugin-dir
 ## Rules
 
 - **Nothing leaves the computer.** `tests/local.test.mjs` fails if code contacts anything but `127.0.0.1`.
-- **Blocks come from the code.** An agent may name, describe and group them (`denest refine`), nothing more. Nothing is drawn to fill a gap; the map says what it could not see.
+- **Blocks come from the code.** An agent may name, describe and group them (`denest refine`), nothing more. Only maps of instructions (`denest draft`) are proposed by the agent, and each block must quote the file. Nothing is drawn to fill a gap; the map says what it could not see.
 - No AI calls and no API keys.
 - A change to what maps show comes with a test that has a small piece of code in it.
 - Keep the credits in `NOTICE`, `src/read/graphify.NOTICE` and `src/read/acorn.LICENSE`.

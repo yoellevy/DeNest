@@ -52,7 +52,10 @@ Claude runs the commands for you. To see them, ask it for `denest help`.
 |---|---|
 | Python, JavaScript, TypeScript, React | Full: steps, ifs, loops, data |
 | Godot GDScript | Partly |
+| Skills, prompts, agent and plugin files (Markdown, JSON, YAML) | Read by Claude, checked against the file |
 | Go, Java, Rust, C#, Ruby and others | Calls only, with Graphify |
+
+**For people who build agents, skills and plugins:** an agent's loop in code is mapped like any other code. A flow written as instructions, such as a `SKILL.md`, is read by Claude instead. Every block must quote the line it comes from, and DeNest refuses it if the words are not there. The order and arrows are Claude's reading, so these maps look different and say so. A step that runs a script opens into the exact map of that script. Ask, for example, "map the flow of my review skill".
 
 It reads code without running it. It does not follow everything: values chosen while the program runs, and code inside libraries, are marked as not known.
 

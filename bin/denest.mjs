@@ -9,6 +9,10 @@ import { parseArgs } from 'node:util';
 const help = `denest: a local map of one flow of your code
 
   denest map "<what>"          draw a map of a flow (name a function, file or route); without words, an overview
+  denest draft                 a map of instructions (skill, prompt, plugin file) as you read them; JSON like refine:
+                               {"title", "blocks": [{"id", "name", "desc", "at": "path:line", "quote", "when", "runs", "kind"}],
+                               "arrows": [{"from", "to", "label"}], "frames": [{"kind", "name", "at", "quote", "blocks"}]}
+                               (--map or --request to read an existing one again)
   denest open [map]            open the canvas in the browser
   denest read [map]            the map as text, with path:line   (--level root or sub:<block> for one level)
   denest requests              what the developer sent from the canvas
@@ -58,7 +62,7 @@ async function main() {
     return;
   }
   if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
-  if (!['map', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+  if (!['map', 'draft', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
 
   const { mapText, requestText } = await import('../src/text.mjs');
   const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
@@ -66,7 +70,7 @@ async function main() {
   // Looking needs no server.
   if (command === 'read') {
     const { docs } = readStore(root), id = pickMap(docs, rest[0] ?? values.map), graph = currentGraph(docs, id);
-    return console.log(`Map "${docs['pipelines/' + id].title}" (${id}), version ${graph.id}. Drawn from the code; do not add to it.\n${mapText(graph, values.level) || `There is no level ${values.level}`}`);
+    return console.log(`Map "${docs['pipelines/' + id].title}" (${id}), version ${graph.id}. ${graph.engine?.mode === 'draft' ? `Read from ${graph.engine.sources.join(', ')} by an agent; each block quotes the file.` : 'Drawn from the code; do not add to it.'}\n${mapText(graph, values.level) || `There is no level ${values.level}`}`);
   }
   if (command === 'export') {
     const { docs } = readStore(root), { exportPage } = await import('../src/server/page.mjs'), id = pickMap(docs, rest.join(' ') || values.map), title = docs['pipelines/' + id].title;
@@ -90,6 +94,13 @@ async function main() {
       ...(drawn.alternatives.length ? ['Other starts that fit: ' + drawn.alternatives.join('; ')] : []), '', mapText(drawn.graph, 'root')].join('\n'));
   }
   const { docs } = await store.read();
+  const json = () => { try { return JSON.parse(readFileSync(values.file ?? 0, 'utf8')); } catch (error) { throw Error('Give JSON on standard input or with --file: ' + error.message); } };
+  if (command === 'draft') {
+    const open = values.request && pendingRequests(docs).find(item => item.id === values.request);
+    if (values.request && !open) throw Error(`There is no open request ${values.request}`);
+    const drawn = await work.createDraft(project, json(), { map: open?.map ?? (values.map ? pickMap(docs, values.map) : null), request: values.request, note: values.note });
+    return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, 'Every block and frame quotes the file. The order and arrows are your reading: tell the developer so.', '', mapText(drawn.graph, 'root')].join('\n'));
+  }
   if (command === 'done') {
     const result = await work.finishRequest(project, rest[0], values.note, { unchanged: values.unchanged });
     return console.log([`Done.${result.redrawn ? ` The map was drawn again from the code${result.changed ? '' : ', and its steps are the same as before'}: ${store.link(result.map)}` : ''}`,
@@ -103,6 +114,7 @@ async function main() {
   if (command === 'redraw') {
     const result = await work.refresh(project, id);
     if (!result.redrawn) throw Error('This map is an overview, not one flow. Make a new one: denest map');
+    if (result.draft) return console.log(`${result.gone.length ? `No longer in the file: ${result.gone.join(', ')}. Read it again and draft the flow: denest draft --map ${id}` : 'Every block is still in the file. New steps only show after denest draft --map ' + id}\n${store.link(id)}`);
     return console.log([`Drawn again from the code${result.changed ? '' : '; its steps are the same as before'}: ${store.link(id)}`, ...(result.moved ? [result.moved] : []), '', mapText(result.graph, 'root')].join('\n'));
   }
 
@@ -112,9 +124,7 @@ async function main() {
     return console.log(link);
   }
   if (command === 'refine') {
-    let wording;
-    try { wording = JSON.parse(readFileSync(values.file ?? 0, 'utf8')); } catch (error) { throw Error('Give the wording as JSON on standard input or with --file: ' + error.message); }
-    const result = await work.refineMap(project, id, wording);
+    const result = await work.refineMap(project, id, json());
     return console.log(`The map reads better now: ${store.link(id)}${result.kept.length ? `\nLeft as the developer named them: ${result.kept.join(', ')}` : ''}`);
   }
   if (command === 'name') {

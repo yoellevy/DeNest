@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore, readStore } from '../src/server/store.mjs';
 import { locate, map as drawMap, readProject } from '../src/map/index.mjs';
 import { chooseEntry } from '../src/map/select.mjs';
-import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh, refineMap } from '../src/map/project.mjs';
+import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh, refineMap, createDraft } from '../src/map/project.mjs';
 import { currentGraph, findNode, pendingRequests } from '../src/map/maps.mjs';
 import { mapText, requestText } from '../src/text.mjs';
 import { createModel } from '../src/canvas/model.js';
@@ -316,4 +316,50 @@ test('a language DeNest does not read: a calls-only map from Graphify\'s graph, 
   assert.equal((await createMap(p, 'runTool')).entry, 'tool.mjs::runTool', 'a Graphify file it cannot use is no obstacle');
   await rm(join(p.root, 'tool.mjs'));
   await assert.rejects(createMap(p, 'HandleOrder'), /format this version of DeNest does not know/);
+});
+
+const review = { 'skills/review/SKILL.md': '---\nname: review\n---\n\n# Review\n\n1. Read the **diff** and list\n   the changed files.\n2. If tests fail, fix them. Repeat until they pass.\n3. Write a short report.\n', 'scripts/check.mjs': `export function main(x) {\n  const a = load(x);\n  return judge(a);\n}\n${leaf('load')}${leaf('judge')}` };
+const at = line => 'skills/review/SKILL.md:' + line;
+const wording = () => ({ title: 'Reviewing', blocks: [{ id: 'read', name: 'Read the change', at: at('7-8'), quote: 'diff and list the changed files' }, { id: 'fix', name: 'Fix the tests', at: at(9), quote: 'fix them', when: 'if tests fail', runs: 'scripts/check.mjs' }, { id: 'report', name: 'Report', kind: 'result', at: at(10), quote: 'short report' }],
+  arrows: [{ from: 'read', to: 'fix', label: 'files' }, { from: 'fix', to: 'report' }], frames: [{ kind: 'loop', name: 'Until the tests pass', at: at(9), quote: 'Repeat until they pass', blocks: ['fix'] }] });
+test('a map of a skill: every block quotes the file, a step opens into its code, and nothing unquoted gets in', async t => {
+  const p = await project(t, review), { id, graph } = await createDraft(p, wording()), logic = graph.layers.logic;
+  assert.ok(validateGraph(currentGraph(p.docs(), id)).ok);
+  assert.deepEqual(logic.nodes.map(n => [n.label, n.ref, n.drafted]), [['Read the change', at(7), true], ['Fix the tests', at(9), true], ['Report', at(10), true]]);
+  assert.match(graph.notes[0].text, /read this flow from skills\/review\/SKILL\.md.*not checked the way code is/);
+  await openInside(p, id, 'fix');
+  assert.deepEqual(steps(currentGraph(p.docs(), id).subgraphs['sub:fix']).map(n => n.label), ['load', 'judge']);
+  const bad = (change, message) => { const w = wording(); change(w); return assert.rejects(createDraft(p, w), message); };
+  await bad(w => { w.blocks[0].quote = 'deploy to production'; }, /does not stand at/);
+  await bad(w => { w.blocks[0].at = at(10); }, /does not stand at/);
+  await bad(w => { delete w.frames[0].quote; }, /Until the tests pass.*quote/);
+  await bad(w => { w.blocks[0].at = 'scripts/check.mjs:1'; }, /reads code itself/);
+  await bad(w => { w.blocks[0].at = '../x.md:1'; }, /cannot read/);
+  await bad(w => { w.arrows.pop(); }, /joined to nothing/);
+  await bad(w => { w.blocks[1].runs = 'scripts/none.mjs'; }, /no class or function/);
+  await p.write('scripts/tools.mjs', leaf('one') + leaf('two'));
+  await bad(w => { w.blocks[1].runs = 'scripts/tools.mjs'; }, /no main part.*one, two/);
+  await bad(w => { w.steps = []; }, /Unknown: steps/);
+});
+test('a map of a skill follows the file: edits are asked for, read again, and lost lines are marked', async t => {
+  const p = await project(t, review), { id } = await createDraft(p, wording());
+  const request = send(p, id, model => model.dispatch({ type: 'addBlockNote', nodeId: 'report', text: 'Keep it to five lines' }));
+  assert.match(requestText(pendingRequests(p.docs())[0], p.docs()), /change the instructions in skills\/review\/SKILL\.md.*[\s\S]*five lines[\s\S]*denest draft --request/);
+  await assert.rejects(finishRequest(p, request, 'Done'), /denest draft --request/);
+  await assert.rejects(createDraft(p, wording(), { map: id, request }), /have not changed/);
+  await p.write('skills/review/SKILL.md', review['skills/review/SKILL.md'].replace('# Review', '# Review\n\nBe kind.').replace('short report', 'report of five lines'));
+  const { graph, gone } = await refresh(p, id), node = key => graph.layers.logic.nodes.find(n => n.id === key);
+  assert.deepEqual([gone, node('report').stale, node('read').ref, node('fix').ref], [['Report'], true, at(9), at(11)], 'what moved is found again, what is gone is said');
+  const next = wording(); next.blocks = next.blocks.map((b, i) => ({ ...b, at: [at('9-10'), at(11), at(12)][i] })); next.blocks[2].quote = 'report of five lines'; next.frames[0].at = at(11);
+  await createDraft(p, next, { map: id, request, note: 'Five lines now.' });
+  const last = currentGraph(p.docs(), id).layers.logic.nodes.find(n => n.id === 'report');
+  assert.ok(!last.stale); assert.equal(last.blockNotes[0].text, 'Keep it to five lines'); assert.deepEqual(pendingRequests(p.docs()), []);
+});
+test('a request that names a file gets that file or an answer, never a flow from somewhere else', async t => {
+  const p = await project(t, { ...review, ...shop, 'data.csv': 'a,b' });
+  await assert.rejects(createMap(p, 'skills/review/SKILL.md'), /holds instructions.*denest draft/);
+  await assert.rejects(createMap(p, 'the flow of docs/none.md'), /There is no file docs\/none\.md/);
+  await assert.rejects(createMap(p, 'data.csv'), /cannot read a flow from data\.csv/);
+  assert.equal((await createMap(p, 'what scripts/check.mjs does')).entry, 'scripts/check.mjs::main');
+  assert.equal((await createMap(p, 'src/shop.mjs')).entry, 'src/shop.mjs::checkout');
 });

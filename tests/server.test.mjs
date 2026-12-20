@@ -74,8 +74,10 @@ test('the page is complete on its own and loads nothing from elsewhere', () => {
 
 test('an exported map holds this map only, connects to nothing and cannot be broken out of', async () => {
   const graph = { ...structuredClone(SEED['graphs/v1']), id: 'v3' };
+  graph.layers = { logic: { nodes: [{ id: 'd1', label: 'Read', quote: 'OWNWORDS' }], edges: [], groups: [] } };
   graph.nodes[0].label = '</script><script>alert(1)</script>\u2028';
   const page = exportPage('My <map>', graph);
+  assert.ok(!page.includes('OWNWORDS'), 'words of the file stay out');
   assert.ok(!page.includes('alert(1)</script>') && !page.includes('fetch('));
   assert.match(page, /Content-Security-Policy" content="default-src 'none'/);
   const context = vm.createContext({ window: {}, structuredClone, queueMicrotask });

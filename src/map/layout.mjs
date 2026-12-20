@@ -71,6 +71,66 @@ export async function layoutLevel(layer) {
   return layer;
 }
 
+// A long, flat level continues on a second row, so its text stays readable when all of it is in view. It is cut in a
+// clear gap between two columns; arrows over the cut run down and back to the left between the rows. A loop or path
+// that is cut holds both rows. Nothing is done when no cut makes the level easier to read.
+const view = { w: 1100, h: 700 };
+const zoomOf = boxes => Math.min(1, view.w / (Math.max(...boxes.map(b => b.x + b.w)) - Math.min(...boxes.map(b => b.x))), view.h / (Math.max(...boxes.map(b => b.y + b.h)) - Math.min(...boxes.map(b => b.y))));
+export function wrapLevel(layer) {
+  delete layer.wrapped;
+  const closed = layer.groups.filter(g => g.folded && !g.removed && g.w).filter((g, _, all) => !all.some(o => o !== g && o.members.length > g.members.length && g.members.every(id => o.members.includes(id))));
+  const foldOf = new Map(closed.flatMap(g => g.members.map(id => [id, g])));
+  const units = [...layer.nodes.filter(n => !foldOf.has(n.id)).map(n => ({ x: n.x, y: n.y, w: n.w, h: n.h, ids: [n.id], items: [n] })),
+    ...closed.map(g => ({ x: g.x, y: g.y + (g.h - 64) / 2, w: 230, h: 64, ids: g.members, items: [...layer.nodes.filter(n => g.members.includes(n.id)), ...layer.groups.filter(o => o.members.every(id => g.members.includes(id)))] }))];
+  const frames = layer.groups.filter(g => g.w && !g.members.every(id => foldOf.has(id))).sort((a, b) => a.members.length - b.members.length);
+  const rect = g => ({ x: g.x, y: g.y - 14, w: g.w, h: g.h + 14 }), bottom = list => Math.max(...list.map(b => b.y + b.h)), top = list => Math.min(...list.map(b => b.y));
+  if (units.length < 4) return layer;
+  const before = zoomOf([...units, ...frames.map(rect)]);
+  // Arrows between the steps behind a closed section move with it.
+  const behind = e => foldOf.has(e.from) && foldOf.get(e.from) === foldOf.get(e.to);
+  const lines = [...layer.edges.filter(e => e.points?.length && !behind(e)).map(e => ({ get: () => e.points, set: points => { e.points = points; } })),
+    ...Object.keys(layer.bundles?.points ?? {}).filter(key => layer.bundles.points[key]?.length).map(key => ({ get: () => layer.bundles.points[key], set: points => { layer.bundles.points[key] = points; } }))];
+  let best = null;
+  for (const unit of units) {
+    const from = unit.x + unit.w, next = Math.min(...units.filter(u => u.x >= from).map(u => u.x));
+    if (!Number.isFinite(next) || next - from < 50 || units.some(u => u.x < next && u.x + u.w > from)) continue;
+    const first = units.filter(u => u.x < next), second = units.filter(u => u.x >= next), ids = new Set(first.flatMap(u => u.ids));
+    const cut = frames.filter(g => g.members.some(id => ids.has(id)) && !g.members.every(id => ids.has(id)));
+    const whole = frames.filter(g => !cut.includes(g)), whole1 = whole.filter(g => ids.has(g.members[0])), whole2 = whole.filter(g => !ids.has(g.members[0]));
+    const crossing = lines.filter(line => { const xs = line.get().map(p => p[0]); return Math.min(...xs) < from + 16 && Math.max(...xs) > from + 16; });
+    const step = Math.min(9, (next - from - 34) / Math.max(1, crossing.length)), gap = 64 + crossing.length * 10;
+    const left = cut.length ? Math.max(...cut.map(g => g.x)) : Math.min(...units.map(u => u.x)) - 20;
+    const dx = left + 14 - (from + 16), row1 = bottom([...first, ...whole1.map(rect)]), dy = row1 + gap - top([...second, ...whole2.map(rect)]);
+    const moved = second.map(u => ({ ...u, x: u.x + dx, y: u.y + dy })), boxes = new Map(whole.map(g => [g, whole2.includes(g) ? { x: g.x + dx, y: g.y + dy, w: g.w, h: g.h } : { x: g.x, y: g.y, w: g.w, h: g.h }]));
+    for (const g of cut) {
+      const held = [...[...first, ...moved].filter(u => u.ids.some(id => g.members.includes(id))), ...frames.filter(o => o !== g && boxes.has(o) && o.members.every(id => g.members.includes(id))).map(o => boxes.get(o))];
+      const x = Math.min(g.x, ...held.map(b => b.x - 22)), y = top(held) - 36;
+      boxes.set(g, { x, y, w: Math.max(...held.map(b => b.x + b.w)) + 22 - x, h: bottom(held) + 22 - y });
+    }
+    // A frame must not take in a block that is not its own.
+    if (cut.some(g => { const b = boxes.get(g); return [...first, ...moved].some(u => !u.ids.some(id => g.members.includes(id)) && u.x < b.x + b.w && b.x < u.x + u.w && u.y < b.y + b.h && b.y < u.y + u.h); })) continue;
+    const zoom = zoomOf([...first, ...moved, ...[...boxes.values()].map(b => ({ ...b, y: b.y - 14, h: b.h + 14 }))]);
+    if (zoom > before * 1.15 && zoom > (best?.zoom ?? 0)) best = { zoom, second, boxes, crossing, step, dx, dy, at: from + 16, row1 };
+  }
+  if (!best) return layer;
+  const { second, boxes, crossing, step, dx, dy, at, row1 } = best, shift = ([x, y]) => [round(x + dx), round(y + dy)], over = new Map(crossing.map((line, i) => [line, i]));
+  for (const line of lines) {
+    const points = line.get(), i = over.get(line);
+    if (i === undefined) { if (points[0][0] > at) line.set(points.map(shift)); continue; }
+    const passes = points.slice(1).map((p, k) => [points[k], p, k]).filter(([a, b]) => (a[0] <= at) !== (b[0] <= at));
+    // Only a plain arrow to the right is led to the next row; the canvas draws the others itself.
+    if (passes.length !== 1 || passes[0][0][0] > at) { line.set([]); continue; }
+    const [[, y], , k] = passes[0], x = at + i * step, lane = row1 + 28 + i * 10;
+    line.set([...points.slice(0, k + 1), [round(x), y], [round(x), round(lane)], [round(x + dx), round(lane)], shift([x, y]), ...points.slice(k + 1).map(shift)]);
+  }
+  const later = new Set(second.flatMap(u => u.ids));
+  for (const e of layer.edges) if (e.points?.length && behind(e) && later.has(e.from)) e.points = e.points.map(shift);
+  for (const unit of second) for (const item of unit.items) { item.x = round(item.x + dx); item.y = round(item.y + dy); }
+  for (const [g, b] of boxes) Object.assign(g, { x: round(b.x), y: round(b.y), w: round(b.w), h: round(b.h) });
+  layer.wrapped = { y: round(row1 + 14) };
+  return layer;
+}
+
 // A level as the agent arranged it. Side details (settings, progress, logging) take no room in the flow: they stand in
 // a row beneath it, and the canvas shows them when asked.
 export async function arrangeLevel(layer) {
@@ -86,7 +146,7 @@ export async function arrangeLevel(layer) {
   layer.nodes.filter(n => n.side).forEach((n, i) => Object.assign(n, { ...blockSize(n), x: left + (i % 5) * 250, y: round(bottom + 80 + Math.floor(i / 5) * 90) }));
   for (const e of layer.edges) if (side.has(e.from) || side.has(e.to)) e.points = [];
   layer.laidOut = true;
-  if (main.bundles) layer.bundles = main.bundles; else delete layer.bundles;
+  for (const key of ['bundles', 'wrapped']) if (main[key]) layer[key] = main[key]; else delete layer[key];
   return layer;
 }
 
@@ -97,7 +157,7 @@ export async function layoutSections(layer) {
   delete layer.bundles;
   await layoutLevel(layer);
   const closed = layer.groups.filter(g => g.by === 'agent' && g.folded && !g.removed);
-  if (!closed.length) return layer;
+  if (!closed.length) return wrapLevel(layer);
   const foldOf = new Map(closed.flatMap(g => g.members.map(id => [id, g]))), at = id => foldOf.get(id)?.id ?? id, edges = new Map();
   // All arrows between a closed section and the same block run as one.
   const bundled = e => foldOf.has(e.from) || foldOf.has(e.to), bundleOf = e => `${at(e.from)}>${at(e.to)}`;
@@ -117,7 +177,7 @@ export async function layoutSections(layer) {
   for (const g of layer.groups) if (!inside(g)) { const { x, y, w, h } = placed.get(g.id); Object.assign(g, { x, y, w, h }); }
   for (const e of layer.edges) if (at(e.from) !== at(e.to)) e.points = bundled(e) ? [] : placed.get(e.id)?.points;
   layer.bundles = { closed: closed.map(g => g.id).sort(), points: Object.fromEntries(small.edges.filter(e => e.id.includes('>')).map(e => [e.id, e.points])) };
-  return layer;
+  return wrapLevel(layer);
 }
 
 // Every Logic layer of a map that is not placed yet.
@@ -126,7 +186,7 @@ export async function layoutLogic(graph) {
   for (const level of levels) {
     const logic = level.layers?.logic;
     if (!logic || logic.laidOut) continue;
-    try { await layoutLevel(logic); } catch (error) { logic.layoutError = String(error.message ?? error).slice(0, 120); }
+    try { wrapLevel(await layoutLevel(logic)); } catch (error) { logic.layoutError = String(error.message ?? error).slice(0, 120); }
   }
   return graph;
 }

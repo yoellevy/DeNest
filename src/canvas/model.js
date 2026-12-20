@@ -429,13 +429,19 @@ function makeRoom(layer, gr) {
   const closed = layer.groups.filter(g => g !== gr && g.folded && !g.removed && g.w && !g.members.some(id => gr.members.includes(id)));
   const units = [...closed.map(g => ({ x: g.x, y: g.y + (g.h - 64) / 2, w: 230, h: 64, items: [g, ...layer.nodes.filter(n => g.members.includes(n.id))] })),
     ...layer.nodes.filter(n => !n.side && !gr.members.includes(n.id) && !closed.some(g => g.members.includes(n.id))).map(n => ({ x: n.x, y: n.y, w: n.w ?? 210, h: n.h ?? 60, items: [n] }))];
+  // Its own steps keep their arrows; the others, and the frames around them, are drawn again.
+  if (layer.bundles) for (const n of layer.nodes) if (!gr.members.includes(n.id)) n.rewired = true;
   if (!units.some(u => u.x < gr.x + gr.w && gr.x < u.x + u.w && u.y < gr.y + gr.h && gr.y < u.y + u.h)) return;
   const middle = gr.y + gr.h / 2, dx = Math.max(0, gr.w - 230), dy = Math.max(0, (gr.h - 64) / 2);
   for (const u of units) {
+    // The other row moves up or down as a whole.
+    const row = layer.wrapped && (u.y >= layer.wrapped.y) - (middle >= layer.wrapped.y);
+    if (row) { for (const item of u.items) item.y += row * dy; continue; }
     const right = u.x >= gr.x + 230 ? dx : 0, down = right || u.x + u.w <= gr.x ? 0 : u.y + u.h / 2 > middle ? dy : -dy;
     for (const item of u.items) { item.x += right; item.y += down; }
   }
-  for (const n of layer.nodes) n.rewired = true;
+  if (layer.wrapped && middle < layer.wrapped.y) layer.wrapped.y += dy;
+  for (const n of layer.nodes) if (!gr.members.includes(n.id)) n.rewired = true;
 }
 
 export function createModel(graph) {

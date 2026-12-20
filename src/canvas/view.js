@@ -427,7 +427,10 @@ export function mountApp(root, model, sync) {
     return { x: (svg.clientWidth / 2 - panX) / zoom, y: (svg.clientHeight / 2 - panY) / zoom };
   };
   const hitAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#viewport [data-kind]') ?? null;
-  const fit = () => (inLogic() ? fitLogic() : inFlow() ? fitFlow() : model.fitView(svg.clientWidth, svg.clientHeight));
+  let fitted = null;
+  const fit = () => { (inLogic() ? fitLogic() : inFlow() ? fitFlow() : model.fitView(svg.clientWidth, svg.clientHeight)); const { zoom, panX, panY } = st().view; fitted = [zoom, panX, panY].join(); };
+  // A new window size fits the map again, unless the person has moved around in it.
+  new ResizeObserver(() => { const { zoom, panX, panY } = st().view; if (fitted === [zoom, panX, panY].join() && svg.clientWidth > 0) fit(); }).observe(svg);
 
   // ---------- layers: Flow (what happens, in order) and Calls (who calls whom) ----------
   // Both are drawn over the same floor. Flow comes from the engine and is read-mostly: select, open, plan and send
@@ -657,7 +660,11 @@ export function mountApp(root, model, sync) {
   function logicBounds(layer, side = false) {
     const { nodes, groups } = logicPlaced(layer), closed = groups.filter(g => g.folded && !g.removed && g.w), hidden = new Set(closed.flatMap(g => g.members));
     const boxes = [...nodes.filter(n => !hidden.has(n.id) && (side || !n.side)).map(n => ({ x: n.x, y: n.y, ...logicSize(n) })), ...closed.map(g => ({ x: g.x, y: g.y + (g.h - 64) / 2, w: 230, h: 64 })),
-      ...groups.filter(g => g.w && !g.members.every(id => hidden.has(id))).map(g => ({ x: g.x, y: g.y - 14, w: g.w, h: g.h + 14 }))];
+      // A frame whose blocks moved is measured when it is drawn; here its blocks and some room around them stand for it.
+      ...groups.filter(g => g.w && !g.members.every(id => hidden.has(id))).flatMap(g => {
+        const held = nodes.filter(n => g.members.includes(n.id) && !hidden.has(n.id) && (side || !n.side));
+        return held.some(n => n.moved || n.rewired) ? held.map(n => ({ x: n.x - 50, y: n.y - 64, w: logicSize(n).w + 100, h: logicSize(n).h + 114 })) : [{ x: g.x, y: g.y - 14, w: g.w, h: g.h + 14 }];
+      })];
     return boxes.length ? { left: Math.min(...boxes.map(b => b.x)), top: Math.min(...boxes.map(b => b.y)), right: Math.max(...boxes.map(b => b.x + b.w)), bottom: Math.max(...boxes.map(b => b.y + b.h)) } : null;
   }
   function fitLogic() {
@@ -746,8 +753,10 @@ export function mountApp(root, model, sync) {
       const ms = boxes ?? g.members.map(m => byId.get(m)).filter(Boolean);
       if (!ms.length) return g;
       const inner = placed.groups.filter(o => o !== g && o.members.length < g.members.length && o.members.every(m => g.members.includes(m))).length, pad = 22 + 14 * Math.min(inner, 3);
-      const x = Math.min(...ms.map(n => n.x)) - pad, y = Math.min(...ms.map(n => n.y)) - pad - 14;
-      return { ...g, x, y, w: Math.max(...ms.map(n => n.x + n.w)) + pad - x, h: Math.max(...ms.map(n => n.y + n.h)) + pad - y };
+      // Frames inside that kept their place are held with room to spare.
+      const kept = placed.groups.filter(o => o !== g && o.w && !o.folded && !o.removed && o.members.length < g.members.length && o.members.every(m => g.members.includes(m)) && !o.members.some(moved));
+      const x = Math.min(...ms.map(n => n.x - pad), ...kept.map(o => o.x - 16)), y = Math.min(...ms.map(n => n.y - pad - 14), ...kept.map(o => o.y - 30));
+      return { ...g, x, y, w: Math.max(...ms.map(n => n.x + n.w + pad), ...kept.map(o => o.x + o.w + 16)) - x, h: Math.max(...ms.map(n => n.y + n.h + pad), ...kept.map(o => o.y + o.h + 16)) - y };
     };
     // A frame around a closed group holds the one block it shows as, not the steps behind it.
     const closed = placed.groups.filter(g => g.folded && !g.removed).map(g => measure(g)).filter(g => g.w);

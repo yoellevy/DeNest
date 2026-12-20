@@ -175,6 +175,36 @@ test('a loop that is most of the flow is shown on the top level, not tucked into
   assert.ok(graph.layers.logic.groups.some(g => g.kind === 'loop' && g.members.length === 12));
 });
 
+test('a long flow continues on a second row; nothing overlaps and every arrow still joins its blocks', async t => {
+  const names = Array.from({ length: 10 }, (_, i) => 'stage' + String.fromCharCode(97 + i));
+  const body = (pad, from) => names.map((name, i) => `${pad}const v${i + 1} = ${name}(${i ? 'v' + i : from});\n`).join('');
+  const p = await project(t, { 'a.mjs': `export function longRun(item) {\n${body('  ', 'item')}  return v10;\n}\nexport function loopRun(items) {\n  const out = [];\n  for (const item of items) {\n${body('    ', 'item')}    out.push(v10);\n  }\n  return out;\n}\nexport function shortRun(x) {\n  const a = stagea(x);\n  return stageb(a);\n}\n${names.map(leaf).join('')}` });
+  const apart = (a, b) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h;
+  for (const name of ['longRun', 'loopRun']) {
+    const { graph } = await createMap(p, name), { nodes, edges, groups, wrapped } = graph.layers.logic;
+    assert.ok(wrapped, name); assert.ok(nodes.some(n => n.y > wrapped.y) && nodes.some(n => n.y < wrapped.y));
+    nodes.forEach((a, i) => nodes.slice(i + 1).forEach(b => assert.ok(apart(a, b), `${a.label} and ${b.label}`)));
+    for (const g of groups) for (const n of nodes) {
+      const inside = n.x >= g.x && n.y >= g.y && n.x + n.w <= g.x + g.w && n.y + n.h <= g.y + g.h;
+      assert.ok(g.members.includes(n.id) ? inside : apart(n, g), `${n.label} in ${g.label}`);
+    }
+    for (const e of edges.filter(item => item.points?.length)) {
+      const a = nodes.find(n => n.id === e.from), b = nodes.find(n => n.id === e.to), [x1, y1] = e.points[0], [x2, y2] = e.points.at(-1);
+      assert.ok(Math.abs(x1 - a.x - a.w) < 3 && y1 >= a.y && y1 <= a.y + a.h && Math.abs(x2 - b.x) < 3 && y2 >= b.y && y2 <= b.y + b.h, `${a.label} to ${b.label}`);
+      for (let i = 1; i < e.points.length; i++) assert.ok(e.points[i][0] === e.points[i - 1][0] || e.points[i][1] === e.points[i - 1][1], 'lines stay straight');
+    }
+  }
+  // With closed sections, the steps behind them keep their own arrows on either row.
+  const { id, graph } = await createMap(p, 'loopRun'), at = label => step(graph, label).id;
+  await refineMap(p, id, { sections: [{ name: 'Begin', blocks: [at('stagea'), at('stageb')] }, { name: 'End', blocks: [at('stagei'), at('stagej')] }] });
+  const folded = currentGraph(p.docs(), id).layers.logic, of = label => folded.nodes.find(n => n.id === at(label));
+  for (const [a, b] of [['stagea', 'stageb'], ['stagei', 'stagej']]) {
+    const { points } = folded.edges.find(e => e.from === at(a) && e.to === at(b));
+    assert.ok(Math.abs(points[0][0] - of(a).x - of(a).w) < 3 && Math.abs(points.at(-1)[0] - of(b).x) < 3 && points[0][1] >= of(a).y && points[0][1] <= of(a).y + of(a).h, a);
+  }
+  assert.ok(!(await createMap(p, 'shortRun')).graph.layers.logic.wrapped, 'a short flow keeps its one row');
+});
+
 test('a class named in the request starts at the method that runs it', async t => {
   const p = await project(t, { 'a.mjs': `export class RenderPipeline {\n  build() { return load(1); }\n  forward(x) { return draw(x); }\n  measure(x) { return draw(x); }\n}\nexport class RenderPreviewPipeline {\n  render(x) { draw(x); load(x); trim(x); fold(x); return draw(load(x)); }\n}\n${['draw', 'load', 'trim', 'fold'].map(leaf).join('')}` });
   const { graph } = await readProject(p.root), start = intent => chooseEntry(graph, intent).qname;

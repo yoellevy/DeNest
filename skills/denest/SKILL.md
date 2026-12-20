@@ -14,7 +14,13 @@ If that path still starts with a variable name, your agent did not fill it in: t
 If it says setup is needed, ask the developer before running `denest setup`: it downloads three packages from npm, once.
 
 ## Make a map
-Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. After refining it, compare it with the code and correct it (below), reply with the link and one or two sentences from the map, and say what is still not known. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
+Only when the developer wants to **see or plan** a flow. Run `denest map "<what>" --open` and name the function, `Class.method`, file or route if you know it. The map opens at once and fills in while you work; a bar on the page tells the developer that you are still checking and to wait. Then:
+
+1. **Say at once, in one line**, that the map is open with its link, and that you are checking it. Always give the link whole: the part after `#` is its key, and without it the page does not open.
+2. Compare it with the code and fix it (below), in as few commands as you can.
+3. Explain it with `denest refine` in two or three goes, the main path first, so the page fills while they look. Explain only the top level; do the inside of a block when they ask about it.
+4. Finish with `denest check --ok --note "<what you compared>"`. **This is what ends "still being checked" on the page**, so never leave it out.
+5. Reply with one or two sentences from the map, and what is still not known. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
 
 ## Compare every map with the code
 DeNest reads code by rules, and rules miss things. **You are the check: never show a map you have not compared with its code.** The developer cannot see the code here, so a wrong arrow misleads them.
@@ -38,12 +44,12 @@ EOF
 ```
 
    `"kind"` is step, input, result or error; `"frame": "g4"` puts a step inside a loop or path; `"level": "sub:n3"` fixes the inside of a block. An arrow without `"data"` means "then". `{"block": "n8", "why": …}` removes a step.
-4. When it agrees with the code: `denest check --ok --note "<what you compared>"`.
+4. It agrees with the code when nothing is left to fix. Say so with `denest check --ok` at the very end, after the explanations.
 
 Do the same for the inside of a block before you explain it (`denest check --level sub:<block>`). **Fix what the code shows, never what you suppose.** If you cannot tell from the code, leave it and tell the developer.
 
 ## Then make it readable
-The new map shows code names. Before you give the link, improve it once with `denest refine`, so a person who does not know the code can follow it. Do the same for the inside of a block when the developer asks about it (`denest read --level sub:<block>`).
+The new map shows code names. Explain it with `denest refine`, so a person who does not know the code can follow it. Do the same for the inside of a block when the developer asks about it (`denest read --level sub:<block>`).
 
 1. Start from the code you read for the check.
 2. For a block you cannot explain from its name, look it up with Graphify when the project has `graphify-out/graph.json` (`graphify explain|callees|outline NAME`), and read the function at the block's `path:line`, and what it calls when that decides what the step means.

@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 const help = `denest: a local map of one flow of your code
 
   denest map "<what>"          draw a map of a flow (name a function, file or route); without words, an overview
+                               (--open shows it at once; the page says it is being checked until: denest check --ok)
   denest draft                 a map of instructions (skill, prompt, plugin file) as you read them; JSON like refine:
                                {"title", "blocks": [{"id", "name", "desc", "at": "path:line", "quote", "when", "runs", "kind"}],
                                "arrows": [{"from", "to", "label"}], "frames": [{"kind", "name", "at", "quote", "blocks"}]}
@@ -47,8 +48,14 @@ const help = `denest: a local map of one flow of your code
 
 const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, head: { type: 'string' }, file: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
   runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
-  unchanged: { type: 'boolean' }, ok: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
+  unchanged: { type: 'boolean' }, ok: { type: 'boolean' }, open: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 
+function show(link) {
+  // For computers without a screen, and tests.
+  if (process.env.DENEST_NO_OPEN) return;
+  const [program, ...args] = { win32: ['rundll32', 'url.dll,FileProtocolHandler', link], darwin: ['open', link] }[process.platform] ?? ['xdg-open', link];
+  spawn(program, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+}
 const lostFixes = result => result.fixesGone?.length ? [`Your earlier fixes whose code is gone were left out: ${result.fixesGone.join(', ')}`] : [];
 const home = fileURLToPath(new URL('..', import.meta.url));
 function setup() {
@@ -107,7 +114,8 @@ async function main() {
   const store = await connect(root), project = { root, store };
 
   if (command === 'map') {
-    const drawn = await work.createMap(project, rest.join(' '));
+    const drawn = await work.createMap(project, rest.join(' '), { check: true });
+    if (values.open) show(store.link(drawn.id));
     return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, drawn.summary, ...(drawn.notSeen ? [(drawn.notSeen.startsWith('Calls only') ? '' : 'Not seen: ') + drawn.notSeen] : []),
       ...(drawn.alternatives.length ? ['Other starts that fit: ' + drawn.alternatives.join('; ')] : []), '', mapText(drawn.graph, 'root'), '', await checked(drawn.graph)].join('\n'));
   }
@@ -135,7 +143,7 @@ async function main() {
     return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, 'Every block and frame quotes the file. The order and arrows are your reading: tell the developer so.', '', mapText(drawn.graph, 'root')].join('\n'));
   }
   if (command === 'done') {
-    const result = await work.finishRequest(project, rest[0], values.note, { unchanged: values.unchanged });
+    const result = await work.finishRequest(project, rest[0], values.note, { unchanged: values.unchanged, check: true });
     return console.log([`Done.${result.redrawn ? ` The map was drawn again from the code${result.changed ? '' : ', and its steps are the same as before'}: ${store.link(result.map)}` : ''}`,
       ...(result.stillThere?.length ? [`Still in the code, though it was marked to remove: ${result.stillThere.join(', ')}`] : []), ...(result.moved ? [result.moved] : []),
       ...(result.redrawn ? [...lostFixes(result), '', mapText(result.graph, 'root'), '', await checked(result.graph)] : [])].join('\n'));
@@ -145,24 +153,23 @@ async function main() {
   const id = asked?.map ?? pickMap(docs, ['open', 'redraw'].includes(command) ? rest.join(' ') || values.map : values.map);
 
   if (command === 'redraw') {
-    const result = await work.refresh(project, id);
+    const result = await work.refresh(project, id, { check: true });
     if (!result.redrawn) throw Error('This map is an overview, not one flow. Make a new one: denest map');
     if (result.draft) return console.log(`${result.gone.length ? `No longer in the file: ${result.gone.join(', ')}. Read it again and draft the flow: denest draft --map ${id}` : 'Every block is still in the file. New steps only show after denest draft --map ' + id}\n${store.link(id)}`);
     return console.log([`Drawn again from the code${result.changed ? '' : '; its steps are the same as before'}: ${store.link(id)}`, ...(result.moved ? [result.moved] : []), ...lostFixes(result), '', mapText(result.graph, 'root'), '', await checked(result.graph)].join('\n'));
   }
 
   if (command === 'open') {
-    const link = store.link(id), [program, ...args] = { win32: ['rundll32', 'url.dll,FileProtocolHandler', link], darwin: ['open', link] }[process.platform] ?? ['xdg-open', link];
-    spawn(program, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-    return console.log(link);
+    show(store.link(id));
+    return console.log(store.link(id));
   }
   if (command === 'check') {
     const level = values.level ?? 'root', graph = currentGraph(docs, id);
     if (values.ok) {
       const { checkLevel } = await import('../src/map/check.mjs');
       if (graph.layers?.logic && checkLevel(graph.layers.logic).flow.length && !values.note) throw Error('The flow still has gaps (see denest check). Fix them, or say with --note why the code really is like that');
-      await work.reviewMap(project, id, values.note);
-      return console.log(`Marked as compared with the code: ${store.link(id)}`);
+      const { left } = await work.reviewMap(project, id, values.note);
+      return console.log(`Marked as compared with the code: ${store.link(id)}${left ? `\nThe page still says you are at work: ${left} step${left > 1 ? 's are' : ' is'} not explained yet (denest refine)` : ''}`);
     }
     return console.log(await checked(graph, level) || 'Only a map of one flow drawn from code can be checked.');
   }

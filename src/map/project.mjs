@@ -12,6 +12,7 @@ import { exactUnit } from './units.mjs';
 import { draftGraph, recheckDraft } from './draft.mjs';
 import { arrangeLevel } from './layout.mjs';
 import { applyFixes, keepFixes } from './fix.mjs';
+import { checkLevel } from './check.mjs';
 import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder, withProject } from './index.mjs';
 
 const numbered = (ids, letter) => Math.max(0, ...[...ids].map(id => Number(new RegExp(`^${letter}(\\d+)$`).exec(id)?.[1] ?? 0)));
@@ -31,14 +32,23 @@ function publish(docs, id, graph, summary) {
     { op: 'create', path: base + 'graphs/' + version, data: { ...graph, id: version, parent: docs[base + 'meta/main']?.currentVersion ?? null, author: 'denest' } },
     { op: 'update', path: base + 'meta/main', data: { currentVersion: version, status: 'waiting_user', statusText: summary.slice(0, 200), summary } }] };
 }
+// While the agent still compares a new map with the code, the page says so and asks the developer to wait. It ends when
+// the agent says the map agrees with the code and every step on the top level is explained. step: compare, fix, explain.
+const toExplain = graph => graph.layers?.logic ? checkLevel(graph.layers.logic).silent.length : 0;
+const checking = (docs, id, graph, step, start = false) => {
+  const was = docs[baseOf(id) + 'meta/main']?.checking;
+  if ((!was && !start) || graph.engine?.mode !== 'flow' || !graph.layers?.logic) return {};
+  return { checking: graph.engine.reviewed && !toExplain(graph) ? null : { step, since: start || !was ? Date.now() : was.since, at: Date.now() } };
+};
+const says = (operations, more) => { Object.assign(operations[1].data, more); return operations; };
 const handled = (id, requestId, response) => ({ op: 'update', path: `${baseOf(id)}events/${requestId}`, data: { handled: true, completedAt: Date.now(), response } });
 
-export async function createMap({ root, store }, intent = '') {
+export async function createMap({ root, store }, intent = '', { check = false } = {}) {
   const drawn = await drawMap(root, intent), id = 'p' + randomUUID().replaceAll('-', '').slice(0, 12), at = Date.now();
   const title = (intent.replace(/\s+/g, ' ').trim() || 'Overview').slice(0, 60);
   await write(store, docs => ({ operations: [
     { op: 'create', path: `pipelines/${id}/graphs/v1`, data: { ...applyNames(drawn.graph, docs['meta/names']), id: 'v1', parent: null, author: 'denest' } },
-    { op: 'create', path: `pipelines/${id}/meta/main`, data: { title, target: '', currentVersion: 'v1', status: 'waiting_user', statusText: '', summary: drawn.summary, progress: {}, createdAt: at } },
+    { op: 'create', path: `pipelines/${id}/meta/main`, data: { title, target: '', currentVersion: 'v1', status: 'waiting_user', statusText: '', summary: drawn.summary, progress: {}, createdAt: at, ...(check ? checking({}, id, drawn.graph, 'compare', true) : {}) } },
     { op: 'create', path: `pipelines/${id}`, data: { title, createdAt: at, deleted: false } }] }));
   return { id, title, ...drawn };
 }
@@ -118,7 +128,7 @@ export async function openInside({ root, store }, id, nodeId, requestId = null) 
 // The same map again from the code as it is now. Names, looks, notes, places and opened blocks stay; sketched changes
 // go, because the code has them now. The version before it stays in History.
 export const refresh = (project, id, options) => withProject(project.root, () => redraw(project, id, options));
-async function redraw({ root, store }, id, { summary = null, requestIds = [] } = {}) {
+async function redraw({ root, store }, id, { summary = null, requestIds = [], check = false, step = 'compare' } = {}) {
   const { docs } = await store.read(), before = currentGraph(docs, id);
   if (!before) fail('That map does not exist', 404);
   const close = requestIds.map(item => handled(id, item, summary ?? 'Done'));
@@ -158,13 +168,14 @@ async function redraw({ root, store }, id, { summary = null, requestIds = [] } =
     for (const { layers } of levels(graph)) if ((layers?.logic?.groups.some(g => g.by === 'agent') || layers?.logic?.nodes.some(n => n.side || n.brief)) && !layers.logic.nodes.some(n => n.moved)) await arrangeLevel(layers.logic);
     const gone = !graph.engine || graph.engine.entry !== before.engine.entry;
     const { version, operations } = publish(docs, id, graph, [summary, gone ? start : null].filter(Boolean).join(' ') || 'Drawn again from the code.');
+    says(operations, checking(docs, id, graph, step, check));
     return { operations: [...operations, ...close], result: { redrawn: true, graph, version, notSeen, fixesGone, changed: outline(before) !== outline(graph), ...(gone ? { moved: start } : {}) } };
   });
 }
 const outline = graph => levels(graph).map(level => (level.layers?.logic?.nodes ?? []).filter(n => n.by !== 'user').map(n => [n.ref ?? n.label, n.kind, n.when ?? ''].join('|')).join('\n')).sort().join('\n\n');
 
 // Closing a request for code on code that has not changed would lose it, so that has to be said: unchanged.
-export async function finishRequest(project, requestId, note = '', { unchanged = false } = {}) {
+export async function finishRequest(project, requestId, note = '', { unchanged = false, check = false } = {}) {
   const { docs } = await project.store.read(), request = pendingRequests(docs).find(item => item.id === requestId);
   if (!request) fail(`There is no open request ${requestId}`, 404);
   // What was marked to remove and is still in the code is said plainly.
@@ -174,7 +185,7 @@ export async function finishRequest(project, requestId, note = '', { unchanged =
   if (!unchanged && request.graph.engine?.mode === 'draft') fail(`This map was read from ${request.graph.engine.sources.join(', ')}. After your edits are saved, read it again: denest draft --request ${requestId} (the same ids for steps that stay)`);
   if (!unchanged && request.graph.engine?.mode !== 'compare' && request.graph.engine?.factsVersion === (await readProject(project.root)).version)
     fail('The code has not changed since this map was drawn, so the request stays open. Run done after your edits are saved. If no change is needed, add --unchanged and say why with --note');
-  const result = await refresh(project, request.map, { summary, requestIds: [requestId] });
+  const result = await refresh(project, request.map, { summary, requestIds: [requestId], check: check && !unchanged });
   const left = new Set(levels(result.graph).flatMap(level => level.layers?.logic?.nodes ?? []).map(unitOf));
   return { map: request.map, ...result, stillThere: asked.filter(node => left.has(unitOf(node))).map(node => node.label) };
 }
@@ -258,6 +269,7 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
     const check = validateGraph({ ...graph, id: 'check' });
     if (!check.ok) fail('That would make an invalid map: ' + check.errors[0]);
     const { version, operations } = publish(docs, id, graph, '');
+    says(operations, checking(docs, id, graph, 'explain'));
     if (title) { const name = text(title, 'The title', 60); operations.push({ op: 'update', path: baseOf(id) + 'meta/main', data: { title: name } }, { op: 'update', path: 'pipelines/' + id, data: { title: name } }); }
     return { operations, result: { version, graph, kept, levels: levelKeys(graph).filter(key => touched.has(getLevel(graph, key).layers?.logic)) } };
   });
@@ -272,6 +284,7 @@ export async function fixMap({ root, store }, id, fixes) {
     const check = validateGraph({ ...graph, id: 'check' });
     if (!check.ok) fail('That would make an invalid map: ' + check.errors[0]);
     const { version, operations } = publish(docs, id, graph, 'Your agent fixed this map from the code.');
+    says(operations, checking(docs, id, graph, 'fix'));
     return { operations, result: { version, graph } };
   });
 }
@@ -282,7 +295,8 @@ export async function reviewMap({ store }, id, note = '') {
     if (!graph.engine) fail('Only a map drawn from code is compared with it');
     graph.engine.reviewed = { note: note.slice(0, 300), at: Date.now() };
     const { version, operations } = publish(docs, id, graph, 'Your agent compared this map with the code.');
-    return { operations, result: { version, graph } };
+    says(operations, checking(docs, id, graph, 'explain'));
+    return { operations, result: { version, graph, left: toExplain(graph) } };
   });
 }
 
@@ -337,7 +351,7 @@ export async function correctAll(project, { map: id, items, request = null }) {
       understood: `${node?.call.name ?? call} in ${at.qname} ${units.length > 1 ? 'can be' : 'runs'} ${units.map((unit, i) => `${runs[i].key ? runs[i].key + ' → ' : ''}${unit.qname}`).join(', ')}${by ? `, decided by ${by}` : ''}` });
   }
   await saveCorrections(root, [...(await readCorrections(root)).filter(old => !facts.some(item => item.same(old))), ...facts.map(item => item.fact)]);
-  return { told, ...await refresh(project, id, { summary: `DeNest understood: ${told.map(item => item.understood).join('; ')}.`, requestIds: request ? [request] : [] }) };
+  return { told, ...await refresh(project, id, { summary: `DeNest understood: ${told.map(item => item.understood).join('; ')}.`, requestIds: request ? [request] : [], step: 'fix' }) };
 }
 export async function correct(project, { map, request = null, ...item }) {
   const { told: [told], ...result } = await correctAll(project, { map, items: [item], request });

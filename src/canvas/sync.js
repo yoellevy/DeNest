@@ -8,6 +8,9 @@ export function versionNumber(id) {
   return m ? Number(m[1]) : 0;
 }
 
+// The agent is still comparing this map with the code. Quiet for minutes, it has stopped: the map is not locked for good.
+export const checkingState = (meta, now = Date.now()) => !meta?.checking ? null : now - meta.checking.at < 5 * 60000 ? 'running' : 'stopped';
+
 export function safeStorage() {
   let ls = null;
   try { ls = globalThis.localStorage ?? null; } catch { ls = null; }
@@ -151,7 +154,7 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
       return set({ mode: canWrite ? 'live' : 'readonly' });
     },
     send() {
-      if (s.mode !== 'live' || sending || s.meta?.status === 'claude_working') return null;
+      if (s.mode !== 'live' || sending || s.meta?.status === 'claude_working' || checkingState(s.meta, now()) === 'running') return null;
       sending = true;
       const vId = nextVersionId();
       ping({ event: 'send', version: vId });

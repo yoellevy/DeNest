@@ -251,6 +251,11 @@ button:has(.ui-icon) { display:inline-flex; align-items:center; justify-content:
 .canvas-workspace #details .told p{margin:0 0 8px}
 .compare-bar{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font-size:13px}
 .compare-bar[hidden]{display:none}
+.checking-bar{top:12px;flex-wrap:nowrap;border-color:var(--accent);padding-bottom:12px;overflow:hidden}
+.checking-bar .spinner{width:15px;height:15px;flex:none;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:turn .9s linear infinite}
+.checking-bar .track{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}.checking-bar .track i{display:block;height:100%;background:var(--accent);transition:width .6s}
+.checking-bar.stopped{border-color:var(--changed)}
+@keyframes turn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.checking-bar .spinner{animation-duration:4s}}
 .compare-bar button{padding:5px 11px;min-height:30px}
 .cmp-key{white-space:nowrap}.cmp-key b{display:inline-block;width:18px;text-align:center;border-radius:5px;border:2px solid currentColor;line-height:15px}
 .cmp-key.added,.cmp-note.added{color:var(--added)}.cmp-key.deleted,.cmp-note.deleted{color:var(--removed)}.cmp-key.modified,.cmp-key.inside,.cmp-note.modified,.cmp-note.inside{color:var(--changed)}.cmp-key.inside b{border-style:dashed}

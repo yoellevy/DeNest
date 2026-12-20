@@ -4,6 +4,7 @@ import { mountCanvasWorkspace } from './workspace.js';
 import { mountTouchGestures } from './touch.js';
 import { searchItems, searchCanvas } from './search.js';
 import { animateMark } from './mark.js';
+import { checkingState } from './sync.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // A short text on at most two lines, cut between words.
@@ -124,6 +125,9 @@ const SVG_CSS = `
 .logic-edge.kind-loop .line { stroke: var(--accent); stroke-dasharray: 7 5; }
 .logic-edge.kind-order .line { stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 2 4; }
 .node .sub.brief { font-size: 12px; }
+.node .sub[data-waits] { animation: waits 1.6s ease-in-out infinite; }
+@keyframes waits { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .node .sub[data-waits] { animation: none; } }
 .logic-edge.kind-fail .line { stroke: var(--removed); stroke-dasharray: 5 4; }
 .logic-edge.hot .line { stroke: var(--accent); stroke-width: 2.6; }
 .logic-edge { cursor: pointer; }
@@ -227,6 +231,7 @@ const SHELL = `
     <div id="crumbs" data-testid="crumbs"></div>
     </div>
   <div id="compare-bar" class="compare-bar" data-testid="compare-bar" hidden></div>
+  <div id="checking-bar" class="compare-bar checking-bar" data-testid="checking-bar" role="status" hidden></div>
   <div class="stage" id="stage">
     <svg id="canvas" data-testid="canvas" tabindex="0" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -865,12 +870,12 @@ export function mountApp(root, model, sync) {
     out += pills;
     for (const n of nodes) {
       const { w, h } = logicSize(n), pill = ['input', 'portal', 'result', 'error'].includes(n.kind), inner = (n.child && getLevel(state.graph, n.child)) || n.kind === 'folded';
-      const style = n.style ?? {}, sub = kindWord(n), caption = pillCaption(n);
+      const style = n.style ?? {}, sub = kindWord(n), caption = pillCaption(n), waits = key === 'root' && checkingNow() && unexplained(n);
       const body = `<rect class="body" width="${w}" height="${h}" rx="${pill ? h / 2 : 12}"${style.bg ? ` style="fill:${esc(style.bg)}"` : ''}/>`;
       const stack = inner && !pill ? `<rect class="stack" x="5" y="5" width="${w}" height="${h}" rx="12"/>` : '';
       const ink = style.fg ? ` style="fill:${esc(style.fg)}"` : '';
       const title = pill ? `<text class="title" x="${w / 2}" y="${caption ? h / 2 - 1 : h / 2 + 4}" text-anchor="middle"${ink}>${esc(clip(n.portal === 'in' && n.label.startsWith('← ') ? '← ' + plain(n.label.slice(2)) : n.label, 24))}</text>${caption ? `<text class="sub" x="${w / 2}" y="${h / 2 + 13}" text-anchor="middle">${esc(caption)}</text>` : ''}`
-        : `<text class="title" x="16" y="${sub ? 26 : h / 2 + 4}"${ink}>${esc(clip(n.label, n.kind === 'folded' ? 28 : n.brief ? 32 : 26))}</text>${n.brief ? (n.kind === 'folded' ? [clip(n.brief, 36)] : twoLines(n.brief, 40)).map((line, i) => `<text class="sub brief" x="16" y="${46 + i * 16}"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.8"` : ''}>${esc(line)}</text>`).join('') : sub ? `<text class="sub" x="16" y="44"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.75"` : ''}>${esc(sub)}</text>` : ''}`;
+        : `<text class="title" x="16" y="${sub ? 26 : h / 2 + 4}"${ink}>${esc(clip(n.label, n.kind === 'folded' ? 28 : n.brief ? 32 : 26))}</text>${n.brief ? (n.kind === 'folded' ? [clip(n.brief, 36)] : twoLines(n.brief, 40)).map((line, i) => `<text class="sub brief" x="16" y="${46 + i * 16}"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.8"` : ''}>${esc(line)}</text>`).join('') : sub ? `<text class="sub" x="16" y="44"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.75"` : ''}${waits ? ' data-waits="1"' : ''}>${esc(waits ? 'being explained…' : sub)}</text>` : ''}`;
       const count = n.kind === 'folded' ? n.count : inner ? (logicOf(state.graph, n.child)?.nodes ?? inner.nodes ?? []).filter(m => !['input', 'portal', 'result', 'error'].includes(m.kind)).length : 0;
       const chip = inner && !pill ? `<g class="chip"><rect x="${w - 86}" y="${h - 9}" width="74" height="18" rx="9"/><text x="${w - 49}" y="${h + 4}" text-anchor="middle">${n.kind === 'folded' ? '▸' : '⤵'} ${count} inside</text></g>` : '';
       const when = n.when && !pill && framedBy.get(n.id) !== n.when ? `<g class="when"><title>In the code: ${esc(n.when)}</title><rect x="12" y="-9" width="${Math.min(w - 24, clip(n.whenName ?? n.when, 30).length * 5.8 + 16)}" height="17" rx="8.5"/><text x="20" y="3">${esc(clip(n.whenName ?? n.when, 30))}</text></g>` : '';
@@ -1534,6 +1539,7 @@ export function mountApp(root, model, sync) {
     else if (s.mode === 'readonly') parts.push('Read-only view');
     else if (s.mode === 'loading') parts.push('Loading…');
     else if (s.meta?.status === 'claude_working' && s.meta?.statusText) parts.push(`Your agent: ${s.meta.statusText}`);
+    else if (s.meta?.checking) { /* The bar says it. */ }
     else parts.push(s.meta?.statusText || STATUS_TEXT[s.meta?.status] || '');
     const dangling = danglingPointers(st().graph).length;
     if (dangling) parts.push(`${dangling} note pointer${dangling > 1 ? 's point' : ' points'} at a deleted item`);
@@ -1566,6 +1572,25 @@ export function mountApp(root, model, sync) {
     if (back && sync.state.project?.activeId !== back && sync.state.project?.pipelines.some(p => p.id === back && !p.deleted)) await sync.switchPipeline(back);
   });
 
+  // A new map is shown at once, while the agent still works on it: what it is doing, how far it is, and to wait.
+  const checkingNow = () => checkingState(sync.state.meta) === 'running';
+  const unexplained = n => !['input', 'portal', 'result', 'error', 'store', 'folded'].includes(n.kind) && !n.descEdited && !n.fixed && !n.side && n.by !== 'user' && !n.removed;
+  function renderCheckingBar() {
+    const bar = $('#checking-bar'), how = checkingState(sync.state.meta), inner = !how && st().view.level !== 'root' && sync.state.mode === 'live' && inLogic() && st().graph.engine?.mode === 'flow' ? logicOf(st().graph, st().view.level)?.nodes ?? [] : [];
+    const raw = inner.length > 0 && inner.some(unexplained) && !inner.some(n => n.descEdited || n.fixed);
+    bar.hidden = !how && !raw;
+    const steps = (logicOf(st().graph, 'root')?.nodes ?? []).filter(n => unexplained(n) || n.descEdited || n.fixed).filter(n => !['input', 'portal', 'result', 'error', 'store'].includes(n.kind)), done = steps.filter(n => !unexplained(n)).length;
+    const step = sync.state.meta?.checking?.step, key = JSON.stringify([how, raw, step, done, steps.length]);
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    bar.classList.toggle('stopped', how === 'stopped');
+    const doing = { compare: 'Comparing with the code', fix: 'Fixing what does not match the code', explain: 'Explaining each step' }[step] ?? 'Comparing with the code';
+    bar.innerHTML = how === 'running' ? `<span class="spinner" aria-hidden="true"></span><span><strong>Still being checked. Please wait.</strong> ${esc(doing)}${step === 'explain' && done ? `: ${done} of ${steps.length} done` : '…'}</span><span class="track" aria-hidden="true"><i style="width:${Math.round(8 + 92 * (step === 'explain' ? .4 + .6 * done / Math.max(1, steps.length) : step === 'fix' ? .3 : 0))}%"></i></span>`
+      : how === 'stopped' ? '<span><strong>Not fully checked.</strong> Your agent stopped before it was done. Ask it to finish checking this map.</span>'
+        : raw ? '<span>Drawn from the code, not checked or explained yet. Ask your agent to explain the inside of this block.</span>' : '';
+  }
+  setInterval(() => { if (sync.state.meta?.checking) { renderCheckingBar(); renderTop(); } }, 20000);
+
   function renderTop() {
     const s = sync.state;
     const state = st();
@@ -1591,10 +1616,10 @@ export function mountApp(root, model, sync) {
     send.hidden = s.mode === 'readonly' || s.mode === 'offline';
     const base=s.versions[s.loaded];
     if(ui.changeGraph!==state.graph||ui.changeBase!==base){ui.changeGraph=state.graph;ui.changeBase=base;ui.hasChanges=hasGraphChanges(state.graph,base);ui.asks=ui.hasChanges&&asksForCode(base&&normalizeGraph(base),state.graph);}
-    send.disabled = !live || s.project?.busy || s.meta?.status === 'claude_working' || !ui.hasChanges;
+    send.disabled = !live || s.project?.busy || s.meta?.status === 'claude_working' || checkingNow() || !ui.hasChanges;
     const saves = ui.hasChanges && !ui.asks, word = saves ? 'Save' : 'Send';
     if (send.querySelector('span')?.textContent !== word) { send.querySelector('span').textContent = word; send.setAttribute('aria-label', word); }
-    send.title = saves ? 'Keep how the map looks. Nothing is asked of your agent' : ui.hasChanges ? 'Ask your agent for these changes' : 'No changes yet';
+    send.title = checkingNow() ? 'Your agent is still checking this map. You can send when it is done' : saves ? 'Keep how the map looks. Nothing is asked of your agent' : ui.hasChanges ? 'Ask your agent for these changes' : 'No changes yet';
     $('#zoom-label').textContent = `${Math.round(state.view.zoom * 100)}%`;
     for (const id of ['#export-json', '#export-png']) $(id).hidden = !sync.canExport();
     const path = levelPath(state.graph, state.view.level);
@@ -2024,6 +2049,10 @@ export function mountApp(root, model, sync) {
     }
     renderPipelines();
     renderCompareBar();
+    renderCheckingBar();
+    // The agent changed the map while it is open: keep all of it in view, unless the developer moved around.
+    if (ui.fitted && ui.seen !== sync.state.loaded) { const { zoom, panX, panY } = st().view, still = fitted === [zoom, panX, panY].join(); if (ui.seen && still && !ui.drag) fit(); }
+    ui.seen = sync.state.loaded;
     renderCanvas();
     renderTop();
     renderPanel();

@@ -1,6 +1,6 @@
 {
   "name": "denest",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "A local map of one flow of your code, to open, edit and send back to your coding agent.",

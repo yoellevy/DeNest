@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { checkLevel, checkText } from '../src/map/check.mjs';
 import { currentGraph } from '../src/map/maps.mjs';
+import { checkingState } from '../src/canvas/sync.js';
 import { correctAll, createMap, fixMap, openInside, refineMap, refresh, reviewMap } from '../src/map/project.mjs';
 
 const python = ['python3', 'python', 'py'].some(name => spawnSync(name, ['-c', 'import sys; sys.exit(sys.version_info[0] != 3)']).status === 0), needsPython = { skip: !python && 'Python 3 is not installed' };
@@ -170,4 +171,23 @@ test('a block explains itself: a line under its name and a full description, kep
   assert.match(checkText(currentGraph(p.docs(), id), 'root', 'server.py:2-9'), /compare it with server\.py:2-9/);
   await reviewMap(p, id, 'read all of stream');
   assert.match(checkText(currentGraph(p.docs(), id)), /compared with the code \(read all of stream\)/);
+});
+
+test('a new map says it is being checked until it agrees with the code and every step is explained', needsPython, async t => {
+  const p = await project(t, { 'server.py': server }), { id, graph } = await createMap(p, 'Speech.stream', { check: true }), meta = () => p.docs()[`pipelines/${id}/meta/main`], steps = checkLevel(logicOf(graph)).silent.map(n => n.id);
+  assert.equal(meta().checking.step, 'compare');
+  assert.equal(checkingState(meta()), 'running');
+  assert.equal(checkingState(meta(), Date.now() + 6 * 60000), 'stopped', 'an agent that went away does not lock the map');
+  await refineMap(p, id, { blocks: { [steps[0]]: { desc: 'x' } } });
+  assert.equal(meta().checking.step, 'explain');
+  assert.equal((await reviewMap(p, id)).left, steps.length - 1);
+  assert.ok(meta().checking, 'not done while steps are unexplained');
+  await refineMap(p, id, { blocks: Object.fromEntries(steps.map(key => [key, { desc: 'x' }])) });
+  assert.equal(meta().checking, null);
+  await refineMap(p, id, { blocks: { [steps[0]]: { desc: 'y' } } });
+  assert.equal(meta().checking, null, 'later wording does not start it again');
+  await refresh(p, id, { check: true });
+  assert.ok(meta().checking, 'new code has to be compared again');
+  const quiet = await createMap(p, 'Speech.stream');
+  assert.equal(p.docs()[`pipelines/${quiet.id}/meta/main`].checking, undefined);
 });

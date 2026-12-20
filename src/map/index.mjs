@@ -62,8 +62,7 @@ export async function expand(root, source, { startNode = 0, startEdge = 0 } = {}
   const { graph } = await readProject(root), options = { startNode, startEdge };
   const result = source?.unit && graph.units.has(source.unit) ? flowMap(graph, source.unit, { depth: 1, ...options }) : source?.file ? fileMap(graph, source.file, options) : null;
   if (!result?.graph.nodes.length) return null;
-  await layoutLogic(result.graph);
-  return result.graph;
+  return layoutLogic(result.graph);
 }
 
 // The code behind a block the engine did not make: its code reference (path:line or path), else a function whose name

@@ -66,10 +66,11 @@ function attachInside(graph, node, { nodes, edges, groups, subgraphs, layers }) 
   if (node.engine) delete node.engine.expandable;
   delete node.expandable;
 }
-const stepsIn = level => (level.layers?.logic?.nodes ?? []).filter(node => !node.portal && !['input', 'result', 'error', 'store'].includes(node.kind)).length;
+// Null when there are no steps to show: an empty level helps nobody.
 async function insideOf(root, graph, source) {
-  const ids = allIds(graph);
-  return expand(root, source, { startNode: numbered(ids, 'n'), startEdge: numbered(ids, 'e') });
+  const ids = allIds(graph), inner = await expand(root, source, { startNode: numbered(ids, 'n'), startEdge: numbered(ids, 'e') });
+  const steps = (inner?.layers?.logic?.nodes ?? []).filter(node => !node.portal && !['input', 'result', 'error', 'store'].includes(node.kind));
+  return steps.length || inner?.nodes.length > 1 ? inner : null;
 }
 
 // Opens a block: its inside is drawn from the code and saved as the block's inner level.
@@ -81,7 +82,7 @@ export async function openInside({ root, store }, id, nodeId, requestId = null) 
   const source = node.engine?.unit || node.engine?.file ? node.engine : node.room ? { unit: node.room } : locate((await readProject(root)).graph, node);
   if (!source) fail(node.kind === 'library' ? `${node.label} runs code of a library, which is not part of this project` : `DeNest could not find the code behind "${node.label}". Give the block a code reference (path:line)`);
   const inner = await insideOf(root, graph, source);
-  if (!inner || (stepsIn(inner) === 0 && inner.nodes.length < 2)) fail(`${node.label} has no steps to open: it calls no other code`);
+  if (!inner) fail(`${node.label} has no steps to open: it calls no other code`);
   await write(store, docs => {
     if (docs[baseOf(id) + 'meta/main'].currentVersion !== graph.id) fail('The map changed meanwhile; open the block again');
     const next = structuredClone(graph);
@@ -124,13 +125,16 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
 }
 const outline = graph => levels(graph).map(level => (level.layers?.logic?.nodes ?? []).filter(n => n.by !== 'user').map(n => [n.ref ?? n.label, n.kind, n.when ?? ''].join('|')).join('\n')).sort().join('\n\n');
 
-export async function finishRequest(project, requestId, note = '') {
+// Closing a request for code on code that has not changed would lose it, so that has to be said: unchanged.
+export async function finishRequest(project, requestId, note = '', { unchanged = false } = {}) {
   const { docs } = await project.store.read(), request = pendingRequests(docs).find(item => item.id === requestId);
   if (!request) fail(`There is no open request ${requestId}`, 404);
   // What was marked to remove and is still in the code is said plainly.
   const asked = (request.brief?.sketch?.removed ?? []).filter(item => item.kind === 'block').map(item => findNode(request.graph, item.id)).filter(node => node && unitOf(node));
   const summary = note || (request.type === 'explain' ? 'Your agent answered your question.' : 'Your agent made the change.');
   if (request.type === 'explain') { await project.store.commit([handled(request.map, requestId, summary), { op: 'update', path: baseOf(request.map) + 'meta/main', data: { statusText: summary.slice(0, 200) } }]); return { map: request.map, redrawn: false }; }
+  if (!unchanged && request.graph.engine?.factsVersion === (await readProject(project.root)).version)
+    fail('The code has not changed since this map was drawn, so the request stays open. Run done after your edits are saved. If no change is needed, add --unchanged and say why with --note');
   const result = await refresh(project, request.map, { summary, requestIds: [requestId] });
   const left = new Set(levels(result.graph).flatMap(level => level.layers?.logic?.nodes ?? []).map(unitOf));
   return { map: request.map, ...result, stillThere: asked.filter(node => left.has(unitOf(node))).map(node => node.label) };

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore, readStore } from '../src/server/store.mjs';
 import { locate, map as drawMap, readProject } from '../src/map/index.mjs';
 import { chooseEntry } from '../src/map/select.mjs';
-import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection } from '../src/map/project.mjs';
+import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh } from '../src/map/project.mjs';
 import { currentGraph, findNode, pendingRequests } from '../src/map/maps.mjs';
 import { mapText, requestText } from '../src/text.mjs';
 import { createModel } from '../src/canvas/model.js';
@@ -83,6 +83,9 @@ test('the loop: a sketch is sent, the agent reads it, the code changes, and the 
   await writeFile(join(p.root, '.denest', 'local.json'), '{"format":1}');
   assert.match(JSON.parse(hook(join(p.root, 'src')).stdout).hookSpecificOutput.additionalContext, /Add a gift card/);
 
+  await assert.rejects(finishRequest(p, request, 'Done.'), /code has not changed/, 'done before the edit is saved closes nothing');
+  assert.equal(pendingRequests(p.docs()).length, 1);
+
   await p.write('src/shop.mjs', shop['src/shop.mjs'].replace('check, pack', 'check, gift, pack').replace('pack(checked)', 'pack(gift(checked))'));
   await p.write('src/steps.mjs', shop['src/steps.mjs'] + leaf('gift'));
   const done = await finishRequest(p, request, 'Added the gift card.');
@@ -102,7 +105,14 @@ test('edits that only touch the map wait for nobody; a step marked to remove tha
   assert.deepEqual(pendingRequests(p.docs()), []);
   const request = send(p, id, model => model.dispatch({ type: 'deleteLayerItems', layer: 'logic', ids: [step(graph, 'pack').id] }));
   assert.match(requestText(pendingRequests(p.docs())[0], p.docs()), /remove the step pack/);
-  assert.deepEqual((await finishRequest(p, request)).stillThere, ['pack']);
+  assert.deepEqual((await finishRequest(p, request, 'Not needed', { unchanged: true })).stillThere, ['pack']);
+});
+
+test('a function whose inside holds no steps does not look like it opens', async t => {
+  const p = await project(t, { 'a.mjs': `export function place(order) {\n  const good = check(order);\n  return price(good);\n}\nfunction check(order) {\n  const items = order.items.filter(item => item.quantity > 0);\n  if (!items.length) throw new Error('empty');\n  return { ...order, items };\n}\n${leaf('price')}` });
+  const { id, graph } = await createMap(p, 'place'), open = graph => steps(graph).map(n => [n.label, !!n.child]);
+  assert.deepEqual(open(graph), [['check', false], ['price', false]]);
+  assert.deepEqual(open((await refresh(p, id)).graph), open(graph), 'nor after a redraw');
 });
 
 test('plain names from the agent stay on every map and redraw', async t => {

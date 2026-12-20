@@ -13,6 +13,8 @@ const help = `denest: a local map of one flow of your code
   denest read [map]            the map as text, with path:line   (--level root or sub:<block> for one level)
   denest requests              what the developer sent from the canvas
   denest done <request>        mark it done and draw the map again from the new code   (--note "<one sentence>")
+                               (--unchanged when no change to the code is needed)
+  denest redraw [map]          draw a map again from the code as it is now
   denest name <block>="<name>" give blocks plain names
   denest correct               say what a call really runs; checked against the code, then the map is drawn again
       --block <id> | --in <Class.method> --call <self.heads>    the call
@@ -27,7 +29,7 @@ const help = `denest: a local map of one flow of your code
 
 const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
   runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
-  list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
+  unchanged: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 
 const home = fileURLToPath(new URL('..', import.meta.url));
 function setup() {
@@ -52,7 +54,7 @@ async function main() {
     return;
   }
   if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
-  if (!['map', 'open', 'read', 'requests', 'done', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+  if (!['map', 'open', 'read', 'requests', 'done', 'redraw', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
 
   const { mapText, requestText } = await import('../src/text.mjs');
   const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
@@ -79,14 +81,20 @@ async function main() {
   }
   const { docs } = await store.read();
   if (command === 'done') {
-    const result = await work.finishRequest(project, rest[0], values.note);
+    const result = await work.finishRequest(project, rest[0], values.note, { unchanged: values.unchanged });
     return console.log([`Done.${result.redrawn ? ` The map was drawn again from the code${result.changed ? '' : ', and its steps are the same as before'}: ${store.link(result.map)}` : ''}`,
       ...(result.stillThere?.length ? [`Still in the code, though it was marked to remove: ${result.stillThere.join(', ')}`] : []), ...(result.moved ? [result.moved] : []),
       ...(result.redrawn ? ['', mapText(result.graph, 'root')] : [])].join('\n'));
   }
   const asked = values.request && pendingRequests(docs).find(item => item.id === values.request);
   if (values.request && !asked) throw Error(`There is no open request ${values.request}`);
-  const id = asked?.map ?? pickMap(docs, command === 'open' ? rest.join(' ') || values.map : values.map);
+  const id = asked?.map ?? pickMap(docs, ['open', 'redraw'].includes(command) ? rest.join(' ') || values.map : values.map);
+
+  if (command === 'redraw') {
+    const result = await work.refresh(project, id);
+    if (!result.redrawn) throw Error('This map is an overview, not one flow. Make a new one: denest map');
+    return console.log([`Drawn again from the code${result.changed ? '' : '; its steps are the same as before'}: ${store.link(id)}`, ...(result.moved ? [result.moved] : []), '', mapText(result.graph, 'root')].join('\n'));
+  }
 
   if (command === 'open') {
     const link = store.link(id), [program, ...args] = { win32: ['rundll32', 'url.dll,FileProtocolHandler', link], darwin: ['open', link] }[process.platform] ?? ['xdg-open', link];

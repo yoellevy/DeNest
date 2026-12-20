@@ -12,7 +12,7 @@ DeNest draws a small map of **one flow** from the code, on this computer. The de
 If it says setup is needed, ask the developer before running `denest setup`: it downloads three packages from npm, once.
 
 ## Make a map
-Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. Reply with the link and one or two sentences from what it printed, and say what it lists as not seen. If it started at the wrong place, run it again with one of the other starts it lists. `denest read` prints a map again; `--level sub:<block>` prints the inside of one block.
+Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. Reply with the link and one or two sentences from what it printed, and say what it lists as not seen. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
 
 **Never draw, add or describe a block the map does not have.** The map comes from the code. Where it could not tell what a call runs, and that matters, use `denest correct`.
 
@@ -23,7 +23,7 @@ Requests arrive with the developer's next message (or run `denest requests`).
 
 1. **A change to the code**: added steps, arrows, things marked to remove, notes. This is what the developer wants the code to do. Read the places it lists, then change the code. If it is unclear or a bad idea, ask first and leave the request open.
 2. Check your change as you normally would.
-3. `denest done <request> --note "<one sentence the developer sees>"`. This draws the map again from the new code. Compare it with what was asked and say plainly if something is missing. Sketched blocks go away: the map shows the code as it is now.
+3. Only when your edits are saved, on its own and not alongside them: `denest done <request> --note "<one sentence the developer sees>"`. This draws the map again from the new code. Compare it with what was asked and say plainly if something is missing. If no code needs to change, add `--unchanged` and say why. Sketched blocks go away: the map shows the code as it is now.
 
 **A question about the map** asks for a fact, not for code. Read the code at the call it names, then use `denest correct --request <id> …`, or `denest done <id> --note "<why the map is right>"`.
 

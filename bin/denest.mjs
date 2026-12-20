@@ -23,7 +23,7 @@ const help = `denest: a local map of one flow of your code
       --evidence <path:line>   where the code shows it          --by <cfg.type>  the name that decides
       --said "<words>"         the developer's own words        --request <id>   the canvas question it answers
       --list | --forget <id>   corrections given so far
-  denest setup                 once after installing: gets the three packages DeNest needs from npm
+  denest setup                 gets the three packages DeNest needs from npm, if installing did not
   denest stop                  stop the local server (it also ends by itself when no page is open)
 
   --map <map> chooses the map (default: the newest), --root <folder> the project (default: here).`;
@@ -34,7 +34,7 @@ const options = { root: { type: 'string' }, map: { type: 'string' }, level: { ty
 
 const home = fileURLToPath(new URL('..', import.meta.url));
 function setup() {
-  const result = spawnSync('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: home, stdio: 'inherit', shell: process.platform === 'win32' });
+  const result = spawnSync('npm ci --omit=dev --ignore-scripts --no-audit --no-fund', { cwd: home, stdio: 'inherit', shell: true });
   if (result.status !== 0) throw Error('npm could not get the packages. Check that npm works and this computer is online, then try again');
   console.log('DeNest is ready.');
 }

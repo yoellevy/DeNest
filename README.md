@@ -22,7 +22,7 @@ In Claude Code:
 /plugin install denest@denest
 ```
 
-Start a new session and ask for a map. The first time, Claude asks to run a one-time setup that downloads three packages from npm ([@babel/parser](https://www.npmjs.com/package/@babel/parser), [elkjs](https://www.npmjs.com/package/elkjs), [zod](https://www.npmjs.com/package/zod)). It is needed again after an update.
+Start a new session and ask for a map. Installing also gets three packages from npm ([@babel/parser](https://www.npmjs.com/package/@babel/parser), [elkjs](https://www.npmjs.com/package/elkjs), [zod](https://www.npmjs.com/package/zod)). If they are missing, DeNest says so and Claude asks before getting them.
 
 DeNest is **not** on npm. The npm package called `denest` is someone else's: do not install it.
 

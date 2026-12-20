@@ -13,6 +13,10 @@ const help = `denest: a local map of one flow of your code
                                {"title", "blocks": [{"id", "name", "desc", "at": "path:line", "quote", "when", "runs", "kind"}],
                                "arrows": [{"from", "to", "label"}], "frames": [{"kind", "name", "at", "quote", "blocks"}]}
                                (--map or --request to read an existing one again)
+  denest compare <branch> ["<what>"]   one flow here against another branch: added, deleted, modified
+                               (--map compares a map you have; --head <branch> instead of the current files;
+                               without a flow, the one that reaches the most changes)
+  denest close [map]           close a comparison
   denest open [map]            open the canvas in the browser
   denest read [map]            the map as text, with path:line   (--level root or sub:<block> for one level)
   denest requests              what the developer sent from the canvas
@@ -35,7 +39,7 @@ const help = `denest: a local map of one flow of your code
 
   --map <map> chooses the map (default: the newest), --root <folder> the project (default: here).`;
 
-const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, file: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
+const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, head: { type: 'string' }, file: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
   runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
   unchanged: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 
@@ -62,7 +66,7 @@ async function main() {
     return;
   }
   if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
-  if (!['map', 'draft', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+  if (!['map', 'compare', 'close', 'draft', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
 
   const { mapText, requestText } = await import('../src/text.mjs');
   const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
@@ -95,6 +99,21 @@ async function main() {
   }
   const { docs } = await store.read();
   const json = () => { try { return JSON.parse(readFileSync(values.file ?? 0, 'utf8')); } catch (error) { throw Error('Give JSON on standard input or with --file: ' + error.message); } };
+  if (command === 'compare') {
+    if (!rest[0]) throw Error('Say which branch to compare with: denest compare main');
+    const drawn = await work.createComparison(project, rest[0], { head: values.head, intent: rest.slice(1).join(' '), from: values.map ? pickMap(docs, values.map) : null });
+    if (drawn.same) return console.log(`No function differs between ${drawn.branch.name} and ${drawn.other.name} in the code DeNest reads.`);
+    const c = drawn.compare;
+    return console.log([`Comparison "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, `${c.head} against ${c.base} (${c.baseCommit}). Added: only in ${c.head}. Deleted: only in ${c.base}.`,
+      `In this flow: ${c.added} added, ${c.deleted} deleted, ${c.modified} modified, ${c.inside} changed further inside.${c.self ? ` ${c.self} itself: ${c.selfLines}.` : ''}`,
+      ...(drawn.elsewhere.length ? [`Changed outside this flow (${drawn.elsewhere.length}): ${drawn.elsewhere.slice(0, 20).join('; ')}${drawn.elsewhere.length > 20 ? '; …' : ''}`] : []), '', mapText(drawn.graph, 'root')].join('\n'));
+  }
+  if (command === 'close') {
+    const id = pickMap(docs, rest.join(' ') || values.map);
+    if (currentGraph(docs, id)?.engine?.mode !== 'compare') throw Error(`"${docs['pipelines/' + id].title}" is not a comparison. The developer deletes other maps on the canvas`);
+    await work.closeMap(project, id);
+    return console.log('Closed.');
+  }
   if (command === 'draft') {
     const open = values.request && pendingRequests(docs).find(item => item.id === values.request);
     if (values.request && !open) throw Error(`There is no open request ${values.request}`);

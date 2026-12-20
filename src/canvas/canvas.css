@@ -249,3 +249,8 @@ button:has(.ui-icon) { display:inline-flex; align-items:center; justify-content:
 .canvas-workspace #details .flow-actions{display:flex;gap:8px;flex-wrap:wrap}
 .canvas-workspace #details .map-wrong,.canvas-workspace #details .told{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--group)}
 .canvas-workspace #details .told p{margin:0 0 8px}
+.compare-bar{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);font-size:13px}
+.compare-bar[hidden]{display:none}
+.compare-bar button{padding:5px 11px;min-height:30px}
+.cmp-key{white-space:nowrap}.cmp-key b{display:inline-block;width:18px;text-align:center;border-radius:5px;border:2px solid currentColor;line-height:15px}
+.cmp-key.added,.cmp-note.added{color:var(--added)}.cmp-key.deleted,.cmp-note.deleted{color:var(--removed)}.cmp-key.modified,.cmp-key.inside,.cmp-note.modified,.cmp-note.inside{color:var(--changed)}.cmp-key.inside b{border-style:dashed}

@@ -3,7 +3,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { allIds, getLevel, levelKeys, nextId, validateGraph } from '../canvas/graph.js';
-import { baseOf, currentGraph, fail, findNode, layerNodes, levels, pendingRequests } from './maps.mjs';
+import { applyNames, baseOf, currentGraph, fail, findNode, layerNodes, levels, pendingRequests, unitOf } from './maps.mjs';
+import { compareGraph } from './compare.mjs';
+export { applyNames };
 import { boundedRead } from '../read/scanner.mjs';
 import { carryEdits, crosses } from './carry.mjs';
 import { exactUnit } from './units.mjs';
@@ -11,7 +13,6 @@ import { draftGraph, recheckDraft } from './draft.mjs';
 import { arrangeLevel } from './layout.mjs';
 import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
 
-const unitOf = node => node.room ?? node.engine?.unit ?? null;
 const numbered = (ids, letter) => Math.max(0, ...[...ids].map(id => Number(new RegExp(`^${letter}(\\d+)$`).exec(id)?.[1] ?? 0)));
 const nextVersion = (docs, id) => 'v' + (Math.max(0, ...Object.keys(docs).filter(path => path.startsWith(baseOf(id) + 'graphs/')).map(path => Number(path.split('/').at(-1).slice(1)) || 0)) + 1);
 
@@ -30,28 +31,6 @@ function publish(docs, id, graph, summary) {
     { op: 'update', path: base + 'meta/main', data: { currentVersion: version, status: 'waiting_user', statusText: summary.slice(0, 200), summary } }] };
 }
 const handled = (id, requestId, response) => ({ op: 'update', path: `${baseOf(id)}events/${requestId}`, data: { handled: true, completedAt: Date.now(), response } });
-
-// Plain names the agent gave functions (denest name), shown on every map. Code names are the default and stay in ref.
-export function applyNames(graph, names = {}) {
-  for (const node of levels(graph).flatMap(layerNodes)) {
-    const name = names[unitOf(node)];
-    if (!name || node.renamedFrom || /^create /.test(node.label)) continue;
-    node.label = (name.label + (/ \([^()]+\)$/.exec(node.label)?.[0] ?? '')).slice(0, 60);
-    if (name.desc && !node.descEdited) node.desc = name.desc;
-  }
-  // Dotted ends name the block one level up that they lead to; stand-ins the block they stand for.
-  for (const level of levels(graph)) {
-    for (const node of level.layers?.logic?.nodes ?? []) {
-      if (!node.portal || !node.link) continue;
-      const target = getLevel(graph, node.link.level)?.layers?.logic?.nodes.find(item => item.id === node.link.node);
-      if (!target || !(names[unitOf(target)] || target.renamedFrom)) continue;
-      if (node.portal === 'in' && node.data) node.from = target.label;
-      else node.label = (node.portal === 'in' ? '← ' + target.label : target.label + ' ↗').slice(0, 60);
-    }
-    for (const node of level.nodes ?? []) if (node.link && !node.link.pipeline) { const target = findNode(graph, node.link.node); if (target && (names[unitOf(target)] || target.renamedFrom)) node.label = target.label; }
-  }
-  return graph;
-}
 
 export async function createMap({ root, store }, intent = '') {
   const drawn = await drawMap(root, intent), id = 'p' + randomUUID().replaceAll('-', '').slice(0, 12), at = Date.now();
@@ -86,6 +65,22 @@ export async function createDraft({ root, store }, wording, { map: into = null, 
     return { operations: [...operations, ...(request ? [handled(id, request, note || 'Done')] : [])], result: { id, title, graph: next, version } };
   });
 }
+
+// One flow in two branches, as a map of its own that the developer closes when done. from: the map it is about.
+export async function createComparison({ root, store }, base, { head = null, intent = '', from = null } = {}) {
+  const { docs } = await store.read(), source = from && currentGraph(docs, from);
+  if (source && source.engine?.mode !== 'flow') fail('Compare a map that was drawn from one flow of code, or name the flow');
+  const drawn = await compareGraph(root, base, { head, intent: source ? source.engine.intent ?? '' : intent, entry: source?.engine.entry ?? null, from: source, names: docs['meta/names'] });
+  if (drawn.same) return drawn;
+  const id = 'p' + randomUUID().replaceAll('-', '').slice(0, 12), at = Date.now(), flow = source ? docs['pipelines/' + from].title : intent.trim() || drawn.unit.qname, title = `${drawn.compare.head.replace(/ \(.*/, '')} vs ${drawn.compare.base}: ${flow}`.slice(0, 80);
+  if (from) drawn.graph.engine.compare.map = from;
+  await write(store, () => ({ operations: [
+    { op: 'create', path: `pipelines/${id}/graphs/v1`, data: { ...drawn.graph, id: 'v1', parent: null, author: 'denest' } },
+    { op: 'create', path: `pipelines/${id}/meta/main`, data: { title, target: '', currentVersion: 'v1', status: 'waiting_user', statusText: '', summary: '', progress: {}, createdAt: at } },
+    { op: 'create', path: `pipelines/${id}`, data: { title, createdAt: at, deleted: false } }] }));
+  return { id, title, ...drawn };
+}
+export async function closeMap({ store }, id) { await store.commit([{ op: 'update', path: 'pipelines/' + id, data: { deleted: true, deletedAt: Date.now() } }]); }
 
 function attachInside(graph, node, { nodes, edges, groups, subgraphs, layers }) {
   node.child = 'sub:' + node.id;
@@ -125,6 +120,11 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
   const { docs } = await store.read(), before = currentGraph(docs, id);
   if (!before) fail('That map does not exist', 404);
   const close = requestIds.map(item => handled(id, item, summary ?? 'Done'));
+  if (before.engine?.mode === 'compare') {
+    const { asked, map: about } = before.engine.compare, drawn = await compareGraph(root, asked.base, { head: asked.head, entry: before.engine.entry, from: about ? currentGraph(docs, about) : null, names: docs['meta/names'] });
+    if (about) drawn.graph.engine.compare.map = about;
+    return write(store, latest => { const { version, operations } = publish(latest, id, drawn.graph, summary ?? 'Compared again.'); return { operations: [...operations, ...close], result: { redrawn: true, graph: drawn.graph, version, changed: true } }; });
+  }
   if (before.engine?.mode === 'draft') return write(store, async docs => {
     const { graph, gone } = await recheckDraft(root, before), text = summary ?? (gone.length ? `The file no longer says: ${gone.join(', ')}.` : 'Every block is still in the file.');
     const { version, operations } = publish(docs, id, graph, text);
@@ -169,7 +169,7 @@ export async function finishRequest(project, requestId, note = '', { unchanged =
   const summary = note || (request.type === 'explain' ? 'Your agent answered your question.' : 'Your agent made the change.');
   if (request.type === 'explain') { await project.store.commit([handled(request.map, requestId, summary), { op: 'update', path: baseOf(request.map) + 'meta/main', data: { statusText: summary.slice(0, 200) } }]); return { map: request.map, redrawn: false }; }
   if (!unchanged && request.graph.engine?.mode === 'draft') fail(`This map was read from ${request.graph.engine.sources.join(', ')}. After your edits are saved, read it again: denest draft --request ${requestId} (the same ids for steps that stay)`);
-  if (!unchanged && request.graph.engine?.factsVersion === (await readProject(project.root)).version)
+  if (!unchanged && request.graph.engine?.mode !== 'compare' && request.graph.engine?.factsVersion === (await readProject(project.root)).version)
     fail('The code has not changed since this map was drawn, so the request stays open. Run done after your edits are saved. If no change is needed, add --unchanged and say why with --note');
   const result = await refresh(project, request.map, { summary, requestIds: [requestId] });
   const left = new Set(levels(result.graph).flatMap(level => level.layers?.logic?.nodes ?? []).map(unitOf));

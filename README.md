@@ -46,6 +46,10 @@ On the canvas, double-click a block to open it, and press **Fit** to see the who
 
 Claude runs the commands for you. To see them, ask it for `denest help`.
 
+## Compare two branches
+
+Ask "what does my branch change in this flow?" or run `/denest:compare`. DeNest draws the same flow from both branches as one map: added steps in green, deleted in red, modified in yellow, and it lists what changed outside the flow. It reads the other branch without switching to it or touching your files. Press **Close comparison** to go back to your map. It works for Python, JavaScript and TypeScript in a git repository.
+
 ## Which code it reads
 
 | Language | Map |

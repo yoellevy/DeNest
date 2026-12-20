@@ -17,7 +17,7 @@ To try your copy in a project, start Claude Code there with `claude --plugin-dir
 
 | Folder | What |
 |---|---|
-| `src/read` | Reads code into facts: functions, calls, ifs, loops, data. Never keeps code or strings |
+| `src/read` | Reads code, also from another branch, into facts: functions, calls, ifs, loops, data. Never keeps code or strings |
 | `src/map` | Links calls, picks the flow, builds and places the map, redraws and corrects it |
 | `src/canvas` | The page, in plain JavaScript with no build step |
 | `src/server` | The local server, the saved maps, the page and the exported file |

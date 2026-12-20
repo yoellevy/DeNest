@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore, readStore } from '../src/server/store.mjs';
 import { locate, map as drawMap, readProject } from '../src/map/index.mjs';
 import { chooseEntry } from '../src/map/select.mjs';
-import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh, refineMap, createDraft } from '../src/map/project.mjs';
+import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh, refineMap, createDraft, createComparison, closeMap } from '../src/map/project.mjs';
 import { currentGraph, findNode, pendingRequests } from '../src/map/maps.mjs';
 import { mapText, requestText } from '../src/text.mjs';
 import { createModel } from '../src/canvas/model.js';
@@ -362,4 +362,52 @@ test('a request that names a file gets that file or an answer, never a flow from
   await assert.rejects(createMap(p, 'data.csv'), /cannot read a flow from data\.csv/);
   assert.equal((await createMap(p, 'what scripts/check.mjs does')).entry, 'scripts/check.mjs::main');
   assert.equal((await createMap(p, 'src/shop.mjs')).entry, 'src/shop.mjs::checkout');
+});
+
+const gitIn = (root, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+const branch = { 'src/app.mjs': `import { check, pack, send, label } from './steps.mjs';\nexport function checkout(order, gift) {\n  const good = check(order);\n  const named = label(good);\n  const parcel = pack(named);\n  return send(parcel);\n}\n`, 'src/steps.mjs': ['check', 'label', 'send', 'lonely'].map(leaf).join('') + `export function pack(x) {\n  const a = fold(x);\n  return tape(a);\n}\n` + leaf('fold') + leaf('tape') };
+async function twoBranches(t) {
+  const p = await project(t, branch);
+  gitIn(p.root, 'init', '-q', '-b', 'main'); gitIn(p.root, 'add', 'src'); gitIn(p.root, 'commit', '-qm', 'a'); gitIn(p.root, 'checkout', '-qb', 'feature');
+  await p.write('src/app.mjs', branch['src/app.mjs'].replace("send, label", 'send, weigh').replace('  const named = label(good);\n', '  const named = weigh(good);\n'));
+  await p.write('src/steps.mjs', branch['src/steps.mjs'].replace(leaf('label'), leaf('weigh').replace('y * 2', 'y - 8')).replace(leaf('check'), leaf('check').replace('y * 2', 'y * 3')).replace(leaf('fold'), leaf('fold').replace('y + 1', 'y + 5')).replace(leaf('lonely'), leaf('lonely').replace('y + 1', 'y + 9')));
+  return p;
+}
+const diffs = graph => Object.fromEntries(steps(graph).map(n => [n.label, n.diff ?? 'same']));
+test('two branches as one map: added, deleted, modified and changed inside, with nothing touched in the project', async t => {
+  const p = await twoBranches(t), before = [gitIn(p.root, 'status', '--porcelain'), gitIn(p.root, 'rev-parse', 'HEAD'), gitIn(p.root, 'stash', 'list')];
+  const { id: map } = await createMap(p, 'checkout'), about = currentGraph(p.docs(), map);
+  await refineMap(p, map, { blocks: { [step(about, 'send').id]: { name: 'Ship it' } }, sections: [{ name: 'Begin', blocks: [step(about, 'check').id, step(about, 'weigh').id] }] });
+  const made = await createComparison(p, 'main', { from: map }), { graph, compare } = made;
+  assert.ok(validateGraph(currentGraph(p.docs(), made.id)).ok);
+  assert.deepEqual(diffs(graph), { check: 'modified', weigh: 'added', pack: 'inside', 'Ship it': 'same', label: 'deleted' });
+  assert.equal(step(graph, 'check').diffNote, '+1 −1 lines');
+  assert.match(step(graph, 'label').ref, /^main:src\/steps\.mjs:\d+$/);
+  assert.deepEqual([compare.added, compare.deleted, compare.elsewhere, compare.self], [1, 1, 1, 'checkout']);
+  assert.match(graph.notes[0].text, /modified: lonely/);
+  assert.ok(!graph.layers.logic.groups.some(g => g.folded), 'nothing is hidden in a closed section');
+  const inner = graph.subgraphs['sub:' + step(graph, 'pack').id];
+  assert.deepEqual(diffs(inner), { fold: 'modified', tape: 'same' });
+  assert.deepEqual([gitIn(p.root, 'status', '--porcelain').replace('?? .denest/\n', ''), gitIn(p.root, 'rev-parse', 'HEAD'), gitIn(p.root, 'stash', 'list')], [before[0].replace('?? .denest/\n', ''), before[1], before[2]]);
+  // The other way round, without checking either out, and compared again after a change.
+  gitIn(p.root, 'add', 'src'); gitIn(p.root, 'commit', '-qm', 'b');
+  const back = (await createComparison(p, 'feature', { head: 'main', intent: 'checkout' })).graph;
+  assert.deepEqual([diffs(back).weigh, diffs(back).label], ['deleted', 'added']);
+  await p.write('src/steps.mjs', (await readFile(join(p.root, 'src/steps.mjs'), 'utf8')).replace('y * 3', 'y * 2'));
+  assert.equal(diffs((await refresh(p, made.id)).graph).check, 'same');
+  await closeMap(p, made.id);
+  assert.ok(p.docs()['pipelines/' + made.id].deleted);
+});
+test('a comparison without a flow takes the one with the most changes; moved code is not deleted and added; mistakes are explained', async t => {
+  const p = await twoBranches(t);
+  assert.equal((await createComparison(p, 'main')).graph.engine.entry, 'src/app.mjs::checkout');
+  await assert.rejects(createComparison(p, 'nothing'), /no branch or commit "nothing".*main/);
+  await assert.rejects(createComparison(p, '--upload-pack=x'), /no branch or commit/);
+  gitIn(p.root, 'checkout', '-q', '--', 'src');
+  await p.write('src/steps.mjs', branch['src/steps.mjs'].replace(leaf('send'), '')); await p.write('src/post.mjs', leaf('send')); await p.write('src/app.mjs', branch['src/app.mjs'].replace('pack, send, label }', 'pack, label }').replace('export', "import { send } from './post.mjs';\nexport"));
+  const moved = step((await createComparison(p, 'main', { intent: 'checkout' })).graph, 'send');
+  assert.deepEqual([moved.diff, moved.diffNote], ['modified', 'moved from src/steps.mjs']);
+  await rm(join(p.root, 'src/post.mjs')); gitIn(p.root, 'checkout', '-q', '--', 'src');
+  assert.equal((await createComparison(p, 'main')).same, true);
+  await assert.rejects(createComparison(await project(t, shop), 'main'), /not in a git repository/);
 });

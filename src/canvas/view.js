@@ -100,6 +100,10 @@ const SVG_CSS = `
 .logic-frame.frame-plain > rect, .logic-frame.frame-user > rect { fill: none; stroke: var(--line); stroke-dasharray: none; }
 .note .note-more, .side-toggle text { cursor: pointer; } .side-toggle text { fill: var(--muted); font: 12px system-ui, sans-serif; } .side-toggle rect { fill: var(--panel); stroke: var(--line); }
 .logic-node.side { opacity: .8; }
+.node.logic-node.cmp-added .body { stroke: var(--added); stroke-width: 3; fill: color-mix(in srgb, var(--added) 18%, var(--node)); } .edge.logic-edge.cmp-added .line { stroke: var(--added); stroke-width: 2.4; }
+.node.logic-node.cmp-deleted .body { stroke: var(--removed); stroke-width: 3; stroke-dasharray: 7 4; fill: color-mix(in srgb, var(--removed) 15%, var(--node)); } .edge.logic-edge.cmp-deleted .line { stroke: var(--removed); stroke-width: 2; stroke-dasharray: 6 4; }
+.node.logic-node.cmp-modified .body { stroke: var(--changed); stroke-width: 3; fill: color-mix(in srgb, var(--changed) 15%, var(--node)); } .node.logic-node.cmp-inside .body { stroke: var(--changed); stroke-dasharray: 3 3; }
+.logic-node.cmp-same { opacity: .62; } .logic-edge.cmp-same { opacity: .5; } .logic-frame.cmp-added > rect { stroke: var(--added); } .logic-frame.cmp-deleted > rect { stroke: var(--removed); }
 .node.logic-node.drafted .body { stroke: #a78bda; stroke-dasharray: 2 3; } .node.logic-node.drafted.selected .body { stroke: var(--accent); } .node.logic-node.drafted.stale .body { stroke: var(--removed, #bd4f62); }
 .logic-frame .badge .fold { fill: var(--muted); cursor: pointer; }
 .logic-frame.removed > rect { fill: none; opacity: .35; stroke-dasharray: 2 6; } .logic-frame.removed .badge { opacity: .5; } .logic-frame.removed .badge .fold { display: none; }
@@ -213,6 +217,7 @@ const SHELL = `
       <input id="pipeline-name" aria-label="Map name" maxlength="100" hidden />
     <div id="crumbs" data-testid="crumbs"></div>
     </div>
+  <div id="compare-bar" class="compare-bar" data-testid="compare-bar" hidden></div>
   <div class="stage" id="stage">
     <svg id="canvas" data-testid="canvas" tabindex="0" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -734,10 +739,11 @@ export function mountApp(root, model, sync) {
   const EDGE_DASH = { solid: 'none', dashed: '7 5', dotted: '1.5 5' };
   const GROUP_WORD = { loop: ['↻', 'Repeats'], branch: ['⑂', 'Either / or'], path: ['→', 'One path'], together: ['∥', 'Runs together'], try: ['⚠', 'May fail'], plain: ['▢', 'Group'], user: ['▢', 'Group'] };
   const groupWord = kind => GROUP_WORD[kind] ?? GROUP_WORD.plain;
-  const kindWord = n => n.drafted && n.kind === 'step' ? (n.stale ? 'no longer in the file' : n.room ? 'from instructions · runs code' : 'from instructions') : ({ input: '', portal: '', result: '', error: '', region: n.group === 'choice' ? 'several options · opens' : n.group && n.group !== 'plain' ? `${groupWord(n.group)[0]} ${groupWord(n.group)[1].toLowerCase()} · opens` : 'part of this function', library: n.library ? `${n.library} call` : 'library call',
+  const DIFF_WORD = { added: 'added', deleted: 'deleted', modified: 'modified', inside: 'changed inside' };
+  const kindWord = n => n.diff ? DIFF_WORD[n.diff] + (n.diffNote ? ' · ' + clip(n.diffNote, 26) : '') : n.drafted && n.kind === 'step' ? (n.stale ? 'no longer in the file' : n.room ? 'from instructions · runs code' : 'from instructions') : ({ input: '', portal: '', result: '', error: '', region: n.group === 'choice' ? 'several options · opens' : n.group && n.group !== 'plain' ? `${groupWord(n.group)[0]} ${groupWord(n.group)[1].toLowerCase()} · opens` : 'part of this function', library: n.library ? `${n.library} call` : 'library call',
     component: unknownCall(n) ? 'object call · not known' : 'object call', store: 'stored on the object', folded: 'double-click to open' }[n.kind] ?? (unknownCall(n) ? 'step · not known' : n.uncertain ? 'step · not certain' : 'step'));
   // Ends of a level drawn as pills, with a caption saying what they are.
-  const pillCaption = n => n.drafted && n.when ? clip(n.when, 28) : ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
+  const pillCaption = n => n.diff ? DIFF_WORD[n.diff] + (n.diffNote ? ' · ' + clip(n.diffNote, 18) : '') : n.drafted && n.when ? clip(n.when, 28) : ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
   // base: a version to compare with (new blocks marked).
   // The agent's words for data names (denest refine); the code names stay in the details.
   const plain = label => { const words = st().graph.words ?? {}; return words[label] ?? String(label ?? '').split(', ').map(part => words[part] ?? part).join(', '); };
@@ -825,19 +831,20 @@ export function mountApp(root, model, sync) {
       const [mark] = groupWord(g.kind), label = clip((g.label.startsWith(mark) ? '' : mark + ' ') + g.label, 40), bw = label.length * 6.6 + 40;
       const look = g.style ?? {}, frameStyle = [look.bg ? `fill:${esc(look.bg)};fill-opacity:.35` : '', look.border ? `stroke:${esc(look.border)}` : ''].filter(Boolean).join(';');
       const changed = g.renamedFrom || g.kindFrom || g.descEdited || g.style;
-      out += `<g class="group logic-frame frame-${esc(g.kind)}${g.by === 'user' ? ' by-user' : ''}${g.removed ? ' removed' : ''}${changed ? ' changed' : ''}${sel.has(g.id) ? ' selected' : ''}" data-id="${esc(g.id)}" data-kind="group" data-flow="1" data-logic="1" data-testid="frame-${esc(g.id)}"><title>${esc(g.desc || groupWord(g.kind)[1])}</title><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="16"${frameStyle ? ` style="${frameStyle}"` : ''}/><g class="badge"><rect x="${g.x + 14}" y="${g.y - 11}" width="${bw}" height="22" rx="11"/><text x="${g.x + 24}" y="${g.y + 4}">${esc(label)}</text><text class="fold" data-fold="${esc(g.id)}" x="${g.x + 14 + bw - 16}" y="${g.y + 4}"><title>Fold this group</title>−</text></g></g>`;
+      out += `<g class="group logic-frame frame-${esc(g.kind)}${g.diff ? ` cmp-${g.diff}` : ''}${g.by === 'user' ? ' by-user' : ''}${g.removed ? ' removed' : ''}${changed ? ' changed' : ''}${sel.has(g.id) ? ' selected' : ''}" data-id="${esc(g.id)}" data-kind="group" data-flow="1" data-logic="1" data-testid="frame-${esc(g.id)}"><title>${esc(g.desc || groupWord(g.kind)[1])}</title><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="16"${frameStyle ? ` style="${frameStyle}"` : ''}/><g class="badge"><rect x="${g.x + 14}" y="${g.y - 11}" width="${bw}" height="22" rx="11"/><text x="${g.x + 24}" y="${g.y + 4}">${esc(label)}</text><text class="fold" data-fold="${esc(g.id)}" x="${g.x + 14 + bw - 16}" y="${g.y + 4}"><title>Fold this group</title>−</text></g></g>`;
     }
     // A selected group lights up the arrows of its blocks.
     const focusIds = new Set(focus ? [focus, ...(placed.groups.find(g => g.id === focus)?.members ?? [])] : []);
     // Lines first, then every name on top of all lines, each placed clear of blocks and of the names before it.
     const taken = nodes.map(n => ({ x: n.x - 4, y: n.y - 10, w: n.w + 8, h: n.h + 20 }));
+    const comparing = !!state.graph.engine?.compare;
     let pills = '';
     for (const e of edges) {
       if (!e.points?.length) continue;
       const on = focus && (focusIds.has(e.from) || focusIds.has(e.to) || e.id === focus), quiet = !on && (aside.has(e.from) || aside.has(e.to)), text = quiet ? '' : (e.carries ? e.label : plain(e.label)) || (e.kind === 'fail' ? e.condition : '');
       const look = e.style ?? {}, d = roundedPath(e.points);
       const lineStyle = [look.color ? `stroke:${esc(look.color)}` : '', look.line ? `stroke-dasharray:${EDGE_DASH[look.line] ?? 'none'}` : '', look.line === 'dotted' ? 'stroke-linecap:round' : ''].filter(Boolean).join(';');
-      const cls = `edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus || quiet ? ' dim' : ''}${sel.has(e.id) ? ' selected' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}`;
+      const cls = `edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus || quiet ? ' dim' : ''}${sel.has(e.id) ? ' selected' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}${e.diff ? ` cmp-${e.diff}` : comparing ? ' cmp-same' : ''}`;
       out += `<g class="${cls}" data-id="${esc(e.id)}" data-kind="edge" data-flow="1" data-logic="1" data-testid="logic-edge-${esc(e.id)}"><path class="hit" d="${d}"/><path class="line" d="${d}" marker-end="url(#arrow)"${lineStyle ? ` style="${lineStyle}"` : ''}/></g>`;
       if (text) {
         const at = pillAt(e.points, clip(text, 28), taken);
@@ -865,7 +872,7 @@ export function mountApp(root, model, sync) {
       const notes = n.blockNotes?.filter(x => x.status !== 'resolved').length ?? 0;
       const noteMark = notes ? `<g class="note-count"><title>${notes} notes on this block</title><rect x="${pill ? 8 : w - 46}" y="${h - 9}" width="32" height="18" rx="9"/><text x="${pill ? 24 : w - 30}" y="${h + 4}" text-anchor="middle">✎ ${notes}</text></g>` : '';
       const handle = sel.has(n.id) && !n.removed && !['result', 'error'].includes(n.kind) ? `<circle class="handle" data-handle="${esc(n.id)}" cx="${w + 14}" cy="${h / 2}" r="7"><title>Drag to another block to connect</title></circle>` : '';
-      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}${n.side ? ' side' : ''}${n.drafted ? ' drafted' : ''}${n.stale ? ' stale' : ''}`;
+      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}${n.side ? ' side' : ''}${n.drafted ? ' drafted' : ''}${n.stale ? ' stale' : ''}${n.diff ? ` cmp-${n.diff}` : comparing ? ' cmp-same' : ''}`;
       out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${stack}${body}${title}${ports}${chip}${when}${tagMark}${noteMark}${handle}</g>`;
     }
     if (aside.size) {
@@ -1528,6 +1535,27 @@ export function mountApp(root, model, sync) {
     el.classList.toggle('error', isError);
   }
 
+  // A comparison of two branches says what its colors mean, and goes away with one click.
+  function renderCompareBar() {
+    const c = st().graph.engine?.compare, bar = $('#compare-bar');
+    bar.hidden = !c;
+    if (!c) { bar.dataset.key = ''; return; }
+    const live = sync.state.mode === 'live', key = JSON.stringify([c, live]);
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    const item = (kind, mark, count, word, title) => `<span class="cmp-key ${kind}" title="${esc(title)}"><b aria-hidden="true">${mark}</b> ${count} ${word}</span>`;
+    bar.innerHTML = `<span><strong>${esc(c.head)}</strong> against <strong>${esc(c.base)}</strong></span>
+      ${item('added', '+', c.added, 'added', `Only in ${c.head}`)}${item('deleted', '−', c.deleted, 'deleted', `Only in ${c.base}`)}${item('modified', '~', c.modified, 'modified', 'In both, with different code')}${c.inside ? item('inside', '◦', c.inside, 'changed inside', 'The step is the same, something it runs is not') : ''}
+      ${c.self ? `<span class="cmp-key modified" title="The function this map shows">${esc(clip(c.self, 30))} itself: ${esc(c.selfLines)}</span>` : ''}
+      ${live ? '<button id="close-compare" data-testid="close-compare">Close comparison</button>' : ''}`;
+  }
+  $('#compare-bar').addEventListener('click', async e => {
+    if (!e.target.closest('#close-compare')) return;
+    const back = st().graph.engine?.compare?.map;
+    await sync.deletePipeline();
+    if (back && sync.state.project?.activeId !== back && sync.state.project?.pipelines.some(p => p.id === back && !p.deleted)) await sync.switchPipeline(back);
+  });
+
   function renderTop() {
     const s = sync.state;
     const state = st();
@@ -1788,6 +1816,7 @@ export function mountApp(root, model, sync) {
       </div>
       ${ui.wrongOpen === n.id ? `<div class="map-wrong"><label>What is wrong?<textarea data-logic-wrong-text rows="3" maxlength="1000" placeholder="For example: there are 4 heads, not 2"></textarea></label>
         <div class="flow-actions"><button data-logic-wrong-send class="primary">Tell your agent</button><button data-logic-wrong-cancel>Cancel</button></div><p class="muted">This corrects the map, not your code. Your agent checks the code, and DeNest draws the map again.</p></div>` : ''}
+      ${n.diff ? `<p class="cmp-note ${n.diff}"><strong>${esc(DIFF_WORD[n.diff])}</strong>${n.diffNote ? ': ' + esc(n.diffNote) : ''}</p>` : ''}
       ${n.quote ? `<p class="muted">Read from instructions by your agent${n.stale ? '. <strong>The file no longer says this</strong>' : ''}: “${esc(n.quote)}”${n.runs ? `. Runs <code>${esc(n.runs)}</code>` : ''}</p>` : ''}
       ${n.told ? `<div class="told"><p>${n.told.from === 'developer' ? 'You said this' : 'Your coding agent found this'}${n.told.checked ? `${n.told.from === 'developer' ? '. The names are in the code' : ', and it was checked in the code'}${n.told.evidence?.length ? ': ' + n.told.evidence.slice(0, 3).map(place => `<code>${esc(place)}</code>`).join(', ') : ''}.` : '. The code does not confirm it yet.'}</p><button data-logic-forget="${esc(n.told.id)}">Forget this</button></div>` : ''}
       <h4>Takes in</h4><div class="logic-io">${ins}</div>
@@ -1981,6 +2010,7 @@ export function mountApp(root, model, sync) {
       setTimeout(() => jumpTo({ node: link.node, level: link.level }), 0);
     }
     renderPipelines();
+    renderCompareBar();
     renderCanvas();
     renderTop();
     renderPanel();

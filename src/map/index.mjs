@@ -22,6 +22,7 @@ export async function readCorrections(root) {
 
 // The project's functions and what calls what. Reading reuses unchanged files; linking is kept until something changes.
 const linked = new Map();
+export const forgetProject = root => linked.delete(root);
 export async function readProject(root) {
   const [{ facts, problems }, told] = await Promise.all([extractFacts(root, { cacheFile: join(dataFolder(root), 'cache', 'facts.gz') }), readCorrections(root)]);
   const version = createHash('sha256').update(JSON.stringify([[...facts].map(([path, file]) => [path, file.hash]), told])).digest('hex').slice(0, 32);

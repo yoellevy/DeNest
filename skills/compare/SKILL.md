@@ -9,6 +9,8 @@ Run from the project folder:
 
 `node "${CLAUDE_PLUGIN_ROOT}/bin/denest.mjs" <command>` (written `denest` below)
 
+If that path still starts with a variable name, your agent did not fill it in: the plugin folder is two folders above this file. Use its full path.
+
 1. **Which branches.** The current files, with changes not committed yet, are compared with the branch the developer names. If they name none, use the branch this one will be merged into (usually `main` or `master`), and say which you used. For two branches that are both not checked out: `denest compare <base> --head <branch>`. Never switch branches for this: DeNest reads the other one without touching the project. It uses what is on this computer, so if the branch may be out of date, say so; run `git fetch` only if the developer agrees.
 2. **Which flow.**
    - The map they are looking at or just talked about: `denest compare main --map <map>`. Its names are kept.

@@ -3,6 +3,7 @@ import { NODE_W, NODE_H, NOTE_W, nodeWidth, nodeHeight, noteWidth, wrapText, not
 import { mountCanvasWorkspace } from './workspace.js';
 import { mountTouchGestures } from './touch.js';
 import { searchItems, searchCanvas } from './search.js';
+import { animateMark } from './mark.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
@@ -95,8 +96,8 @@ const SVG_CSS = `
 .flow-edge.kind-either text, .flow-edge.kind-skip text { fill: var(--accent); }
 .logic-frame > rect { fill: var(--group); stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .logic-frame.frame-together > rect { fill: none; stroke: var(--line); }
-.logic-frame.frame-branch > rect, .logic-frame.frame-try > rect { fill: none; stroke: color-mix(in srgb, #b98927 55%, transparent); }
-.logic-frame.frame-path > rect { fill: color-mix(in srgb, #b98927 5%, transparent); stroke: color-mix(in srgb, #b98927 35%, transparent); stroke-dasharray: 2 4; }
+.logic-frame.frame-branch > rect, .logic-frame.frame-try > rect { fill: none; stroke: color-mix(in srgb, var(--changed) 55%, transparent); }
+.logic-frame.frame-path > rect { fill: color-mix(in srgb, var(--changed) 5%, transparent); stroke: color-mix(in srgb, var(--changed) 35%, transparent); stroke-dasharray: 2 4; }
 .logic-frame.frame-plain > rect, .logic-frame.frame-user > rect { fill: none; stroke: var(--line); stroke-dasharray: none; }
 .note .note-more, .side-toggle text { cursor: pointer; } .side-toggle text { fill: var(--muted); font: 12px system-ui, sans-serif; } .side-toggle rect { fill: var(--panel); stroke: var(--line); }
 .logic-node.side { opacity: .8; }
@@ -104,7 +105,7 @@ const SVG_CSS = `
 .node.logic-node.cmp-deleted .body { stroke: var(--removed); stroke-width: 3; stroke-dasharray: 7 4; fill: color-mix(in srgb, var(--removed) 15%, var(--node)); } .edge.logic-edge.cmp-deleted .line { stroke: var(--removed); stroke-width: 2; stroke-dasharray: 6 4; }
 .node.logic-node.cmp-modified .body { stroke: var(--changed); stroke-width: 3; fill: color-mix(in srgb, var(--changed) 15%, var(--node)); } .node.logic-node.cmp-inside .body { stroke: var(--changed); stroke-dasharray: 3 3; }
 .logic-node.cmp-same { opacity: .62; } .logic-edge.cmp-same { opacity: .5; } .logic-frame.cmp-added > rect { stroke: var(--added); } .logic-frame.cmp-deleted > rect { stroke: var(--removed); }
-.node.logic-node.drafted .body { stroke: #a78bda; stroke-dasharray: 2 3; } .node.logic-node.drafted.selected .body { stroke: var(--accent); } .node.logic-node.drafted.stale .body { stroke: var(--removed, #bd4f62); }
+.node.logic-node.drafted .body { stroke: #a78bda; stroke-dasharray: 2 3; } .node.logic-node.drafted.selected .body { stroke: var(--accent); } .node.logic-node.drafted.stale .body { stroke: var(--removed, #a83246); }
 .logic-frame .badge .fold { fill: var(--muted); cursor: pointer; }
 .logic-frame.removed > rect { fill: none; opacity: .35; stroke-dasharray: 2 6; } .logic-frame.removed .badge { opacity: .5; } .logic-frame.removed .badge .fold { display: none; }
 .logic-node.kind-folded .body { stroke: color-mix(in srgb, var(--accent) 55%, var(--line)); stroke-width: 1.5; stroke-dasharray: 6 3; }
@@ -179,7 +180,7 @@ const SVG_CSS = `
 `;
 
 const SHELL = `
-<header class="topbar"><span class="denest-brand denest-brand--app"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false"><defs><mask id="canvas-0" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M85 26 C115 30 115 46 89 60 C75 68 56 75 38 78" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M13 43 C7 64 34 81 62 85" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-1" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M13 43 C7 64 34 81 62 85" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-2" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-3" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-4" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/></mask></defs><path d="M43 26 C13 30 13 46 39 57 C47 61 54 63 61 65" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-0)"/><path d="M85 26 C115 30 115 46 89 60 C75 68 56 75 38 78" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-1)"/><path d="M13 43 C7 64 34 81 62 85" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-2)"/><path d="M115 43 C121 66 85 88 47 92" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-3)"/><path d="M18 77 C32 111 96 111 110 77" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-4)"/></svg><span>DeNest</span></span>
+<header class="topbar"><span class="denest-brand denest-brand--app"><svg id="brand-mark" viewBox="126 120 770 590" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"></svg><span>DeNest</span></span>
   <div class="toolbar-group" aria-label="History">
   <select id="version" data-testid="version-select" aria-label="Version"></select>
   <button id="revert" data-testid="revert">Revert to this</button>
@@ -307,6 +308,7 @@ export function mountApp(root, model, sync) {
   style.textContent = SVG_CSS;
   document.head.appendChild(style);
   const $ = (sel) => root.querySelector(sel);
+  animateMark($('#brand-mark'));
   const iconButtons = {'add-block':'block','add-note':'note',group:'group',ungroup:'ungroup','zoom-in':'plus','zoom-out':'minus',fit:'fit',tidy:'tidy','export-json':'download','export-png':'download',undo:'undo',redo:'redo',send:'send','new-pipeline':'plus'};
   for (const [id,name] of Object.entries(iconButtons)) {
     const button=$('#'+id), label=button.textContent;
@@ -1825,7 +1827,7 @@ export function mountApp(root, model, sync) {
       <h4>Appearance</h4>
       <label>Shape <select data-logic-shape><option value="box">Box</option></select></label>
       <p class="muted">Background</p><div class="logic-style">${swatches(LOGIC_BG, style.bg, 'data-logic-bg')}<input type="color" data-logic-pick="bg" value="${esc(style.bg || '#ffffff')}" aria-label="Any background color"></div>
-      <p class="muted">Text</p><div class="logic-style">${swatches(LOGIC_FG, style.fg, 'data-logic-fg')}<input type="color" data-logic-pick="fg" value="${esc(style.fg || '#24334b')}" aria-label="Any text color"></div>
+      <p class="muted">Text</p><div class="logic-style">${swatches(LOGIC_FG, style.fg, 'data-logic-fg')}<input type="color" data-logic-pick="fg" value="${esc(style.fg || '#112e2b')}" aria-label="Any text color"></div>
       ${n.style ? '<button data-logic-reset>Reset look</button>' : ''}`;
   }
   const styleLogic = patch => {
@@ -1837,7 +1839,7 @@ export function mountApp(root, model, sync) {
     act({ type: n ? 'styleLayerNode' : 'styleLayerEdge', layer: 'logic', id, style: next });
   };
   // An arrow: what it carries and what kind of arrow it is, the blocks at both ends, and how it looks.
-  const LOGIC_LINE = ['', '#7d97c0', '#416be5', '#2d8a67', '#b98927', '#bd4f62', '#8a63d2'];
+  const LOGIC_LINE = ['', '#7d97c0', '#416be5', '#2d8a67', 'var(--changed)', '#a83246', '#8a63d2'];
   const arrowKinds = {
     data: ['Data', 'This data is made by the first block and used by the second.'],
     cross: ['Crosses a level', 'This data comes from, or goes to, a block on another level.'],
@@ -1861,7 +1863,7 @@ export function mountApp(root, model, sync) {
       <h4>From</h4><div class="logic-io"><div><a data-logic-goto="${esc(e.from)}">${esc(name(e.from))}</a></div></div>
       <h4>To</h4><div class="logic-io"><div>${e.from === e.to ? 'itself (goes around again)' : `<a data-logic-goto="${esc(e.to)}">${esc(name(e.to))}</a>`}</div></div>
       <h4>Appearance</h4>
-      <p class="muted">Color</p><div class="logic-style">${swatches}<input type="color" data-logic-line-pick value="${esc(style.color || '#7d97c0')}" aria-label="Any line color"></div>
+      <p class="muted">Color</p><div class="logic-style">${swatches}<input type="color" data-logic-line-pick value="${esc(style.color || '#6c9d8f')}" aria-label="Any line color"></div>
       <label>Line <select data-logic-line><option value="">As its kind</option>${['solid', 'dashed', 'dotted'].map(v => `<option value="${v}"${style.line === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></label>
       ${e.style ? '<p><button data-logic-reset>Reset look</button></p>' : ''}`;
   }
@@ -1927,7 +1929,7 @@ export function mountApp(root, model, sync) {
       <h4>Holds</h4><div class="logic-io">${g.members.map(id => `<div><a data-logic-goto="${esc(id)}">${esc(name(id))}</a></div>`).join('')}</div>
       <h4>Appearance</h4>
       <p class="muted">Background</p><div class="logic-style">${swatches(LOGIC_BG, look.bg, 'data-logic-group-bg')}<input type="color" data-logic-group-pick="bg" value="${esc(look.bg || '#ffffff')}" aria-label="Any background color"></div>
-      <p class="muted">Border</p><div class="logic-style">${swatches(LOGIC_LINE, look.border, 'data-logic-group-border')}<input type="color" data-logic-group-pick="border" value="${esc(look.border || '#7d97c0')}" aria-label="Any border color"></div>
+      <p class="muted">Border</p><div class="logic-style">${swatches(LOGIC_LINE, look.border, 'data-logic-group-border')}<input type="color" data-logic-group-pick="border" value="${esc(look.border || '#6c9d8f')}" aria-label="Any border color"></div>
       ${g.style ? '<button data-logic-group-reset>Reset look</button>' : ''}`;
   }
   const groupPatch = patch => { const id = st().selection[0], layer = groupLayer(id); if (!layer) return false; ui.detailsKey = null; act({ type: 'updateLayerGroup', layer, id, patch }); return true; };

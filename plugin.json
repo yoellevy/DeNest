@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "denest",
+  "version": "0.2.0",
+  "description": "A local map of one flow of your code: open it step by step, edit it, and send it back to your agent.",
+  "author": {
+    "name": "DeNest contributors"
+  },
+  "homepage": "https://denest.ai",
+  "repository": "https://github.com/yoellevy/DeNest",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg"
+}

@@ -9,6 +9,8 @@ DeNest draws a small map of **one flow** from the code, on this computer. The de
 
 `node "${CLAUDE_PLUGIN_ROOT}/bin/denest.mjs" <command>` (written `denest` below)
 
+If that path still starts with a variable name, your agent did not fill it in: the plugin folder is two folders above this file. Use its full path.
+
 If it says setup is needed, ask the developer before running `denest setup`: it downloads three packages from npm, once.
 
 ## Make a map
@@ -66,7 +68,7 @@ EOF
 A canvas request on such a map asks to change the instructions. Edit the file, then run `denest draft --request <id> --note "…"` with the whole flow again, keeping the ids of steps that stay. After other edits use `--map <map>`; `denest redraw` only checks that the quotes are still there.
 
 ## Handle a request from the canvas
-Requests arrive with the developer's next message (or run `denest requests`).
+In Claude Code they arrive with the developer's next message. In other agents, run `denest requests` at the developer's next message after you gave them a map, or when they say they sent something.
 
 1. **A change to the code**: added steps, arrows, things marked to remove, notes. This is what the developer wants the code to do. Read the places it lists, then change the code. If it is unclear or a bad idea, ask first and leave the request open.
 2. Check your change as you normally would.

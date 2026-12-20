@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const strip = text => text.split('\n').filter(line => !/^import\s[^;]*from\s+['"][^'"]+['"];?\s*$/.test(line)).join('\n').replace(/^export\s+(?=(async\s+)?(function|const|let|class)\b)/gm, '');
-const modules = ['graph', 'model', 'sync', 'project', 'workspace', 'touch', 'search', 'view', 'main'];
+const modules = ['mark', 'graph', 'model', 'sync', 'project', 'workspace', 'touch', 'search', 'view', 'main'];
 
 // adapter: the script that gives the page its documents; the local server's by default.
 export function buildPage({ adapter = read('server/browser.js'), head = '' } = {}) {

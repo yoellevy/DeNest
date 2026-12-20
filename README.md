@@ -2,7 +2,7 @@
 
 See one flow of your code as a small map, change the map, and let your coding agent change the code.
 
-![A map of importing photos: pick out the photos, then prepare each one and save it to the album, then write the report](docs/map.png)
+![A map of an AI agent: on each turn it asks the model, checks each tool call, runs or refuses it, and trims the history](docs/map.png)
 
 You ask Claude Code for a map of something, such as "map how an order is placed". DeNest draws it from the code: a few blocks for the steps, with the ifs and loops around them and the data between them. You open it block by block. When you want a change, you add a step, connect it, mark something to remove or write a note, and press **Send**. (When you only change how the map looks, the button says **Save**.) Claude gets it with your next message, changes the code, and the map is drawn again from the new code.
 
@@ -13,16 +13,57 @@ You ask Claude Code for a map of something, such as "map how an order is placed"
 
 ## Install
 
-You need [Claude Code](https://claude.com/claude-code), Node 20 or later, and Python 3 if you want maps of Python code.
+You need Node 20 or later, and Python 3 if you want maps of Python code.
 
-In Claude Code:
+**Claude Code**
 
 ```
 /plugin marketplace add yoellevy/DeNest
 /plugin install denest@denest
 ```
 
-Start a new session and ask for a map. Installing also gets three packages from npm ([@babel/parser](https://www.npmjs.com/package/@babel/parser), [elkjs](https://www.npmjs.com/package/elkjs), [zod](https://www.npmjs.com/package/zod)). If they are missing, DeNest says so and Claude asks before getting them.
+<details><summary><b>Codex</b></summary>
+
+```
+codex plugin marketplace add yoellevy/DeNest
+```
+
+Then open `/plugins` in Codex, choose DeNest and install it.
+
+</details>
+<details><summary><b>Cursor</b></summary>
+
+```
+git clone https://github.com/yoellevy/DeNest "$HOME/.cursor/plugins/local/denest"
+```
+
+Then restart Cursor.
+
+</details>
+<details><summary><b>Antigravity</b></summary>
+
+```
+agy plugin install https://github.com/yoellevy/DeNest
+```
+
+</details>
+<details><summary><b>Another agent</b></summary>
+
+Give it this prompt:
+
+```
+Install DeNest for me: https://github.com/yoellevy/DeNest
+1. Clone it to a permanent folder and run "npm install --omit=dev" there.
+2. Read skills/denest/SKILL.md and skills/compare/SKILL.md. They run bin/denest.mjs from that folder.
+3. Add both skills to your own setup, in your own format, so you can use them in every project. Write the full path of bin/denest.mjs.
+4. Run "node <folder>/bin/denest.mjs help" to check it, then tell me how to ask for a map.
+```
+
+</details>
+
+In Claude Code, what you send from the map reaches the agent with your next message. In the others, say "take care of what I sent".
+
+Start a new session and ask for a map. Installing also gets three packages from npm ([@babel/parser](https://www.npmjs.com/package/@babel/parser), [elkjs](https://www.npmjs.com/package/elkjs), [zod](https://www.npmjs.com/package/zod)). If they are missing, DeNest says so and your agent asks before getting them.
 
 DeNest is **not** on npm. The npm package called `denest` is someone else's: do not install it.
 

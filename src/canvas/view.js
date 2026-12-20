@@ -541,8 +541,8 @@ export function mountApp(root, model, sync) {
   }
   function switchLayer(to) {
     if (to === currentLayer()) return;
-    if (to === 'flow' && !flowOf(st().graph, st().view.level)) { flash('Flow is not available here yet: map this flow again to get it'); return; }
-    if (to === 'logic' && !logicOf(st().graph, st().view.level)) { flash('Logic is not available here yet: map this flow again to get it'); return; }
+    if (to === 'flow' && !flowOf(st().graph, st().view.level)) { flash('Flow is not available here'); return; }
+    if (to === 'logic' && !logicOf(st().graph, st().view.level)) { flash('Logic is not available here'); return; }
     const before = roomScreens();
     ui.layer = to;
     try { localStorage.setItem(layerKey(), to); } catch { /* storage blocked */ }

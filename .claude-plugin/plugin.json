@@ -1,6 +1,6 @@
 {
   "name": "denest",
-  "version": "0.4.0",
+  "version": "0.9.0",
   "description": "A local map of one flow of your code: open it step by step, edit it, and send it back to your agent. Nothing is sent anywhere beyond your coding agent.",
   "author": { "name": "DeNest contributors" },
   "license": "Apache-2.0"

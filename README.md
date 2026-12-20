@@ -6,7 +6,7 @@ See one flow of your code as a small map, change the map, and let your coding ag
 
 You ask Claude Code for a map of something, such as "map how an order is placed". DeNest draws it from the code: a few blocks for the steps, with the ifs and loops around them and the data between them. You open it block by block. When you want a change, you add a step, connect it, mark something to remove or write a note, and press **Send**. Claude gets it with your next message, changes the code, and the map is drawn again from the new code.
 
-- **The code draws the map, not the AI.** Where DeNest cannot tell what a call runs, the map says so.
+- **The code draws the map; Claude makes it readable.** Steps, ifs, loops and arrows come from the code. Claude gives them plain names and descriptions and gathers steps into sections, and cannot add or remove any. Where DeNest cannot tell what a call runs, the map says so.
 - **Local.** The map is a page on your own computer. No account, no server elsewhere, no telemetry, no API key.
 - **Nothing is sent anywhere beyond your coding agent.** The agent sends what it reads to its own provider, as it always does.
 - **Maps are files** in `.denest/` in your project. Sharing one is your choice: `denest export` makes a single HTML file that opens anywhere.

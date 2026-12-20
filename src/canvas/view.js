@@ -724,13 +724,19 @@ export function mountApp(root, model, sync) {
       return moved(e.from) || moved(e.to) || !e.points?.length ? { ...e, points: routeLogic(a, b, e) } : e;
     });
     // Frames hold their blocks: once one of them moves, the frame is measured again, wider for each frame inside it.
-    const allGroups = placed.groups.map(g => {
+    const measure = (g, boxes) => {
       if (!g.members.some(moved) && g.w) return g;
-      const ms = g.members.map(m => byId.get(m)).filter(Boolean);
+      const ms = boxes ?? g.members.map(m => byId.get(m)).filter(Boolean);
       if (!ms.length) return g;
       const inner = placed.groups.filter(o => o !== g && o.members.length < g.members.length && o.members.every(m => g.members.includes(m))).length, pad = 22 + 14 * Math.min(inner, 3);
       const x = Math.min(...ms.map(n => n.x)) - pad, y = Math.min(...ms.map(n => n.y)) - pad - 14;
       return { ...g, x, y, w: Math.max(...ms.map(n => n.x + n.w)) + pad - x, h: Math.max(...ms.map(n => n.y + n.h)) + pad - y };
+    };
+    // A frame around a closed group holds the one block it shows as, not the steps behind it.
+    const closed = placed.groups.filter(g => g.folded && !g.removed).map(g => measure(g)).filter(g => g.w);
+    const allGroups = placed.groups.map(g => {
+      const within = g.folded ? [] : closed.filter(c => c.id !== g.id && c.members.length < g.members.length && c.members.every(m => g.members.includes(m)));
+      return closed.find(c => c.id === g.id) ?? measure(g, within.length ? [...g.members.filter(m => !within.some(c => c.members.includes(m))).map(m => byId.get(m)).filter(Boolean), ...within.map(c => ({ x: c.x, y: c.y + (c.h - 64) / 2, w: 230, h: 64 }))] : null);
     });
     // A folded group shows as one block where its frame was; a folded group inside another folded one is not shown.
     const folded = allGroups.filter(g => g.folded && !g.removed && g.w).sort((a, b) => b.members.length - a.members.length), foldOf = new Map();
@@ -799,7 +805,7 @@ export function mountApp(root, model, sync) {
       const ports = (n.ins ?? []).map((_, i, list) => `<circle class="port" cx="0" cy="${h * (i + 1) / (list.length + 1)}" r="4"/>`).join('')
         + (n.outs ?? []).map((_, i, list) => `<circle class="port" cx="${w}" cy="${h * (i + 1) / (list.length + 1)}" r="4"/>`).join('');
       // Marks: your sketch, marked to remove, new since the compared version, notes on it.
-      const tag = n.removed ? 'to remove' : n.by === 'user' ? 'your sketch' : n.renamedFrom ? 'renamed' : '';
+      const tag = n.removed ? 'to remove' : n.by === 'user' ? 'your sketch' : n.renamedFrom && n.namedBy !== 'agent' ? 'renamed' : '';
       const tagMark = tag && !pill ? `<g class="tag"><rect x="${w - 12 - (tag.length * 5.6 + 14)}" y="-9" width="${tag.length * 5.6 + 14}" height="17" rx="8.5"/><text x="${w - 12 - (tag.length * 5.6 + 14) + 7}" y="3">${tag}</text></g>` : '';
       const notes = n.blockNotes?.filter(x => x.status !== 'resolved').length ?? 0;
       const noteMark = notes ? `<g class="note-count"><title>${notes} notes on this block</title><rect x="${pill ? 8 : w - 46}" y="${h - 9}" width="32" height="18" rx="9"/><text x="${pill ? 24 : w - 30}" y="${h + 4}" text-anchor="middle">✎ ${notes}</text></g>` : '';
@@ -1707,7 +1713,7 @@ export function mountApp(root, model, sync) {
     const outs = layer.edges.filter(e => e.from === n.id).map(e => row(e, e.to)).join('') || '<div class="muted">Nothing</div>';
     const style = n.style ?? {}, swatches = (list, current, attr) => list.map(c => `<button type="button" class="${c ? '' : 'auto'}" ${attr}="${c}" aria-pressed="${(current ?? '') === c}" title="${c || 'Default'}"${c ? ` style="background:${c}"` : ''}></button>`).join('');
     $('#details').innerHTML = `<p class="flow-kind">${esc(kind)}${n.when ? ' · runs ' + esc(n.when) : ''}${n.uncertain && n.group !== 'choice' ? ' · not certain' : ''}</p>
-      ${n.by === 'user' ? `<p class="muted">Your sketch: Send asks the coding agent to build this step.</p>` : n.removed ? `<p class="muted">Marked to remove: Send asks the coding agent to take this step out.</p>` : n.renamedFrom ? `<p class="muted">Renamed from “${esc(n.renamedFrom)}”.</p>` : ''}
+      ${n.by === 'user' ? `<p class="muted">Your sketch: Send asks the coding agent to build this step.</p>` : n.removed ? `<p class="muted">Marked to remove: Send asks the coding agent to take this step out.</p>` : n.renamedFrom ? `<p class="muted">${n.namedBy === 'agent' ? `In the code: <code>${esc(n.renamedFrom)}</code>` : `Renamed from “${esc(n.renamedFrom)}”.`}</p>` : ''}
       ${['input', 'portal'].includes(n.kind) ? '' : `<label>Name <input data-logic-name value="${esc(n.label)}" maxlength="60"></label>`}
       ${['input', 'portal'].includes(n.kind) ? `<p class="flow-desc">${esc(n.desc || '')}</p>` : `<label>${n.by === 'user' ? 'What it should do' : 'Description'}<textarea data-logic-desc rows="3" placeholder="${n.by === 'user' ? 'Describe the step for the agent' : 'What this step does'}">${esc(n.desc || '')}</textarea></label>`}
       <div class="flow-actions">
@@ -1814,8 +1820,9 @@ export function mountApp(root, model, sync) {
     const kind = g.kind === 'user' ? 'plain' : g.kind, [mark, word] = flow ? ['▢', { loop: 'Repeats', inside: 'Runs inside a call', phase: 'Phase' }[g.kind] ?? 'Frame'] : groupWord(kind), look = g.style ?? {};
     const swatches = (list, current, attr) => list.map(c => `<button type="button" class="${c ? '' : 'auto'}" ${attr}="${c}" aria-pressed="${(current ?? '') === c}" title="${c || 'Default'}"${c ? ` style="background:${c}"` : ''}></button>`).join('');
     const said = g.by === 'user' ? (kind === 'plain' ? 'Your group: it only changes the map.' : `Your group, marked "${word}": Send asks the coding agent to make the code work this way.`)
+      : g.by === 'agent' && !g.kindFrom && !g.removed ? 'A section your agent made. The steps inside are from the code.'
       : g.removed ? 'Ungrouped: the steps stay; only the frame is gone from your map.'
-      : g.kindFrom ? `You changed this from "${groupWord(g.kindFrom)[1]}" to "${word}": Send asks the coding agent to change the code.` : g.renamedFrom ? `Renamed from “${esc(g.renamedFrom)}”.` : '';
+      : g.kindFrom ? `You changed this from "${groupWord(g.kindFrom)[1]}" to "${word}": Send asks the coding agent to change the code.` : g.renamedFrom ? `${g.namedBy === 'agent' ? 'In the code:' : 'Renamed from'} “${esc(g.renamedFrom)}”.` : '';
     $('#details').innerHTML = `<p class="flow-kind">${mark} ${esc(word)}${g.by === 'user' ? ' · yours' : ''}</p>
       ${said ? `<p class="muted">${said}</p>` : ''}
       <label>Name <input data-logic-group-name value="${esc(g.label)}" maxlength="60"></label>

@@ -13,15 +13,16 @@ function logicText(graph, only) {
     const mark = { loop: '↻', branch: '⑂', path: '→', together: '∥', try: '⚠' };
     for (const group of (logic.groups ?? []).filter(g => !g.removed)) for (const id of group.members)
       frames.set(id, [...(frames.get(id) ?? []), `${mark[group.kind] && !group.label.startsWith(mark[group.kind]) ? mark[group.kind] + ' ' : ''}${group.label}${group.folded ? ' (folded)' : ''}${group.by === 'user' ? ' (developer\'s group)' : ''}`]);
+    const groups = (logic.groups ?? []).filter(g => !g.removed).map(g => `  ${g.id} frame "${g.label}"${g.by === 'agent' ? ' (section)' : ''}: ${g.members.join(', ')}`);
     const order = [...logic.nodes].sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || (a.y ?? 0) - (b.y ?? 0));
     return [`[${key}]${logic.notShown?.length ? ' (not drawn: ' + logic.notShown.slice(0, 8).join(', ') + ')' : ''}`, ...order.map(n => {
       const ins = logic.edges.filter(e => e.to === n.id && e.from !== n.id).map(e => `${e.label || '·'} ← ${name(e.from)}`);
       const outs = logic.edges.filter(e => e.from === n.id && e.to !== n.id).map(e => `${e.label || (e.kind === 'fail' ? 'fails' : '·')} → ${name(e.to)}`);
       const around = logic.edges.filter(e => e.from === n.id && e.to === n.id).map(e => e.label);
       const kind = n.by === 'user' ? "developer's sketch" : n.removed ? 'marked to remove' : { input: 'in', portal: n.portal === 'in' ? 'from one level up' : 'to one level up', result: 'result', error: 'error end', region: 'part', library: 'library', component: 'object call', store: 'stored' }[n.kind];
-      return `  ${n.id} ${n.label}${kind ? ` (${kind})` : ''}${n.child ? ' ▸ ' + n.child : ''}${n.when ? ` [${n.when}]` : ''}${n.ref ? ' @ ' + n.ref : ''}${n.told ? ` (told by ${n.told.from === 'developer' ? 'the developer' : 'an agent'}, ${n.told.checked ? 'checked' : 'not confirmed'}; fact ${n.told.id})` : ''}${frames.has(n.id) ? ` {${frames.get(n.id).join(' / ')}}` : ''}` +
+      return `  ${n.id} ${n.label}${n.namedBy === 'agent' ? ` = ${n.renamedFrom}` : ''}${kind ? ` (${kind})` : ''}${n.child ? ' ▸ ' + n.child : ''}${n.when ? ` [${n.when}]` : ''}${n.ref ? ' @ ' + n.ref : ''}${n.told ? ` (told by ${n.told.from === 'developer' ? 'the developer' : 'an agent'}, ${n.told.checked ? 'checked' : 'not confirmed'}; fact ${n.told.id})` : ''}${frames.has(n.id) ? ` {${frames.get(n.id).join(' / ')}}` : ''}` +
         `${ins.length ? ' | in: ' + ins.join('; ') : ''}${outs.length ? ' | out: ' + outs.join('; ') : ''}${around.length ? ' | goes around again: ' + around.join(', ') : ''}`;
-    })].join('\n');
+    }), ...groups].join('\n');
   }).join('\n');
 }
 

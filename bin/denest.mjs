@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // denest: the commands. Everything runs on this computer; the only network address used is the local server's.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -16,7 +16,9 @@ const help = `denest: a local map of one flow of your code
                                (--unchanged when no change to the code is needed)
   denest export [map]          one HTML file of a map, to share   (--out <file>)
   denest redraw [map]          draw a map again from the code as it is now
-  denest name <block>="<name>" give blocks plain names
+  denest refine                make a map easier to read: JSON on standard input or in --file, with
+                               {"title", "blocks": {"n3": {"name", "desc"}}, "sections": [{"name", "desc", "blocks": ["n3", "n4"]}]}
+  denest name <block>="<name>" give functions plain names, on every map
   denest correct               say what a call really runs; checked against the code, then the map is drawn again
       --block <id> | --in <Class.method> --call <self.heads>    the call
       --runs <Class.method | function | path:line>              what it runs (repeat for several; key=Class for dictionaries)
@@ -28,7 +30,7 @@ const help = `denest: a local map of one flow of your code
 
   --map <map> chooses the map (default: the newest), --root <folder> the project (default: here).`;
 
-const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
+const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, file: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
   runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
   unchanged: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 
@@ -55,7 +57,7 @@ async function main() {
     return;
   }
   if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
-  if (!['map', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+  if (!['map', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
 
   const { mapText, requestText } = await import('../src/text.mjs');
   const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
@@ -107,6 +109,12 @@ async function main() {
     const link = store.link(id), [program, ...args] = { win32: ['rundll32', 'url.dll,FileProtocolHandler', link], darwin: ['open', link] }[process.platform] ?? ['xdg-open', link];
     spawn(program, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
     return console.log(link);
+  }
+  if (command === 'refine') {
+    let wording;
+    try { wording = JSON.parse(readFileSync(values.file ?? 0, 'utf8')); } catch (error) { throw Error('Give the wording as JSON on standard input or with --file: ' + error.message); }
+    const result = await work.refineMap(project, id, wording);
+    return console.log(`The map reads better now: ${store.link(id)}${result.kept.length ? `\nLeft as the developer named them: ${result.kept.join(', ')}` : ''}`);
   }
   if (command === 'name') {
     const names = rest.map(item => { const [, block, label] = /^(\w+)=(.+)$/s.exec(item) ?? []; if (!block) throw Error('Write names as <block>="<name>", for example n3="Encode the prompt"'); return { block, label: label.trim() }; });

@@ -22,6 +22,9 @@ export function levelPairs(prev, next) {
   return pairs;
 }
 
+// Two frames that share blocks while neither holds the other.
+export const crosses = (a, b) => a.some(id => b.includes(id)) && !a.every(id => b.includes(id)) && !b.every(id => a.includes(id));
+
 export function carryEdits(prev, next) {
   if (!prev || !next) return 0;
   let carried = 0;
@@ -38,7 +41,7 @@ export function carryEdits(prev, next) {
       ids.set(old.id, n.id);
       let changed = false;
       if (old.style) { n.style = old.style; changed = true; }
-      if (old.renamedFrom != null && old.label !== n.label) { n.renamedFrom = n.label; n.label = old.label; n.engine = { ...(n.engine ?? {}), named: true }; changed = true; }
+      if (old.renamedFrom != null && old.label !== n.label) { n.renamedFrom = n.label; n.label = old.label; if (old.namedBy) n.namedBy = old.namedBy; n.engine = { ...(n.engine ?? {}), named: true }; changed = true; }
       if (old.descEdited) { n.desc = old.desc; n.descEdited = true; changed = true; }
       if (old.blockNotes?.length) { n.blockNotes = old.blockNotes; changed = true; }
       if (old.moved && Number.isFinite(old.x) && Number.isFinite(old.y)) places.push([n, old]);
@@ -58,7 +61,7 @@ export function carryEdits(prev, next) {
     // DeNest's groups: their look, name, description, folding and notes; taken away stays taken away.
     const newGroups = byKey(b.groups ?? []);
     for (const old of a.groups ?? []) {
-      if (old.by === 'user') continue;
+      if (old.by === 'user' || old.by === 'agent') continue;
       // Maps made before groups had keys: the kind and title the engine gave the group.
       const g = newGroups.get(old.key ?? `group:${old.kindFrom ?? old.kind}:${old.renamedFrom ?? old.label}`);
       if (!g) continue;
@@ -66,15 +69,17 @@ export function carryEdits(prev, next) {
       if (old.style) { g.style = old.style; changed = true; }
       if (old.folded) { g.folded = true; changed = true; }
       if (old.removed) { g.removed = true; changed = true; }
-      if (old.renamedFrom != null && old.label !== g.label) { g.renamedFrom = g.label; g.label = old.label; changed = true; }
+      if (old.renamedFrom != null && old.label !== g.label) { g.renamedFrom = g.label; g.label = old.label; if (old.namedBy) g.namedBy = old.namedBy; changed = true; }
       if (old.descEdited) { g.desc = old.desc; g.descEdited = true; changed = true; }
       if (old.blockNotes?.length) { g.blockNotes = old.blockNotes; changed = true; }
       if (changed) carried++;
     }
-    // The developer's own plain groups, with the blocks that are still there.
-    for (const old of (a.groups ?? []).filter(g => g.by === 'user' && (g.kind === 'plain' || g.kind === 'user'))) {
+    // The developer's own plain groups, and the sections an agent made, with the blocks that are still there.
+    for (const old of (a.groups ?? []).filter(g => (g.by === 'user' || g.by === 'agent') && (g.kind === 'plain' || g.kind === 'user'))) {
       const members = old.members.map(id => ids.get(id)).filter(Boolean);
       if (!members.length) continue;
+      // A section that no longer fits the loops and paths of the new code goes; the steps stay.
+      if (old.by === 'agent' && b.groups?.some(g => crosses(g.members, members))) continue;
       b.groups ??= [];
       let id = old.id;
       while ([...b.nodes, ...b.edges, ...b.groups].some(x => x.id === id)) id += 'k';

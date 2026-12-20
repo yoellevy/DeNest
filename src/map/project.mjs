@@ -2,10 +2,11 @@
 // commit(operations, revision), which the local server and the commands both have (src/server).
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
-import { allIds, getLevel } from '../canvas/graph.js';
+import { allIds, getLevel, levelKeys, nextId, validateGraph } from '../canvas/graph.js';
 import { baseOf, currentGraph, fail, findNode, layerNodes, levels, pendingRequests } from './maps.mjs';
 import { boundedRead } from '../read/scanner.mjs';
-import { carryEdits } from './carry.mjs';
+import { carryEdits, crosses } from './carry.mjs';
+import { layoutSections } from './layout.mjs';
 import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
 
 const unitOf = node => node.room ?? node.engine?.unit ?? null;
@@ -15,7 +16,7 @@ const nextVersion = (docs, id) => 'v' + (Math.max(0, ...Object.keys(docs).filter
 // Several writers can meet (the page, the server, a command): read again and retry instead of overwriting.
 async function write(store, change) {
   for (let left = 4; ; left--) {
-    const state = await store.read(), { operations, result } = change(state.docs);
+    const state = await store.read(), { operations, result } = await change(state.docs);
     try { if (operations.length) await store.commit(operations, state.revision); return result; }
     catch (error) { if (error.status !== 409 || !left) throw error; }
   }
@@ -41,11 +42,11 @@ export function applyNames(graph, names = {}) {
     for (const node of level.layers?.logic?.nodes ?? []) {
       if (!node.portal || !node.link) continue;
       const target = getLevel(graph, node.link.level)?.layers?.logic?.nodes.find(item => item.id === node.link.node);
-      if (!target || !names[unitOf(target)]) continue;
+      if (!target || !(names[unitOf(target)] || target.renamedFrom)) continue;
       if (node.portal === 'in' && node.data) node.from = target.label;
       else node.label = (node.portal === 'in' ? '← ' + target.label : target.label + ' ↗').slice(0, 60);
     }
-    for (const node of level.nodes ?? []) if (node.link && !node.link.pipeline) { const target = findNode(graph, node.link.node); if (target && names[unitOf(target)]) node.label = target.label; }
+    for (const node of level.nodes ?? []) if (node.link && !node.link.pipeline) { const target = findNode(graph, node.link.node); if (target && (names[unitOf(target)] || target.renamedFrom)) node.label = target.label; }
   }
   return graph;
 }
@@ -114,10 +115,12 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
       if (inner) attachInside(graph, node, inner);
     }
   }
-  return write(store, docs => {
+  return write(store, async docs => {
     if (docs[baseOf(id) + 'meta/main'].currentVersion !== before.id) fail('The map changed meanwhile; try again');
     applyNames(graph, docs['meta/names']);
     carryEdits(before, graph);
+    applyNames(graph); // dotted ends follow the names that were carried
+    for (const { layers } of levels(graph)) if (layers?.logic?.groups.some(g => g.by === 'agent') && !layers.logic.nodes.some(n => n.moved)) await layoutSections(layers.logic);
     const gone = !graph.engine || graph.engine.entry !== before.engine.entry;
     const { version, operations } = publish(docs, id, graph, [summary, gone ? start : null].filter(Boolean).join(' ') || 'Drawn again from the code.');
     return { operations: [...operations, ...close], result: { redrawn: true, graph, version, notSeen, changed: outline(before) !== outline(graph), ...(gone ? { moved: start } : {}) } };
@@ -151,6 +154,49 @@ export async function nameBlocks({ store }, id, names) {
       known[unitOf(node)] = { label: label.slice(0, 60), ...(desc ? { desc: desc.slice(0, 300) } : {}) };
     }
     return { operations: [{ op: 'set', path: 'meta/names', data: known }, ...publish(docs, id, applyNames(graph, known), 'Your agent gave blocks plain names.').operations] };
+  });
+}
+
+// Makes a map easier to read, as the agent words it: names and descriptions for blocks and frames, and steps gathered
+// into sections that show as one block and open. Only wording and grouping: no step, arrow, loop or path is added,
+// taken away or moved into another path, and the code name stays with each block. What the developer named stays.
+export async function refineMap({ store }, id, { title, blocks = {}, sections = [], ...rest }) {
+  if (Object.keys(rest).length) fail(`Unknown: ${Object.keys(rest).join(', ')}. Use title, blocks and sections`);
+  const text = (value, what, max) => typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, max) : fail(`${what} must be text`);
+  return write(store, async docs => {
+    const current = currentGraph(docs, id), graph = structuredClone(current), all = levels(graph), kept = [];
+    const items = all.flatMap(level => [...layerNodes(level), ...(level.layers?.logic?.groups ?? [])]);
+    for (const [key, { name, desc }] of Object.entries(blocks)) {
+      const item = items.find(entry => entry.id === key) ?? fail(`${key} is not on this map`, 404);
+      if (item.by === 'user' || (item.renamedFrom && item.namedBy !== 'agent')) { kept.push(item.label); continue; }
+      if (name) { item.renamedFrom ??= item.label; item.label = text(name, `The name of ${key}`, 60); item.namedBy = 'agent'; if (item.renamedFrom === item.label) { delete item.renamedFrom; delete item.namedBy; } }
+      if (desc) { item.desc = text(desc, `The description of ${key}`, 300); item.descEdited = true; }
+    }
+    const touched = new Set();
+    const found = sections.map(section => {
+      const name = text(section.name, 'The name of a section', 60), members = [...new Set(section.blocks ?? [])];
+      const layer = all.map(level => level.layers?.logic).find(logic => logic?.nodes.some(n => n.id === members[0]));
+      const strange = members.find(key => !layer?.nodes.some(n => n.id === key));
+      if (!layer || strange) fail(`Section "${name}": ${strange ?? 'no block'} is not on the same Logic level as its other blocks`);
+      if (members.length < 2) fail(`Section "${name}" needs at least two blocks; name the block itself instead`);
+      if (members.some(key => ['input', 'portal', 'result', 'error'].includes(layer.nodes.find(n => n.id === key).kind))) fail(`Section "${name}": inputs and results stay outside sections`);
+      touched.add(layer);
+      return { layer, name, members, desc: section.desc && text(section.desc, 'A description', 300), open: !!section.open };
+    });
+    // New sections replace the agent's earlier ones on the same level.
+    for (const layer of touched) layer.groups = layer.groups.filter(g => g.by !== 'agent');
+    for (const { layer, name, members, desc, open } of found) {
+      const cut = layer.groups.find(g => !g.removed && (crosses(g.members, members) || (g.by === 'agent' && g.members.some(key => members.includes(key)))));
+      if (cut) fail(`Section "${name}" would cut through "${cut.label}" (${cut.members.join(', ')}). Keep a section fully inside or around it`);
+      layer.groups.push({ id: nextId('g', allIds(graph)), kind: 'plain', by: 'agent', label: name, ...(desc ? { desc } : {}), ...(open ? {} : { folded: true }), members });
+    }
+    applyNames(graph, docs['meta/names']);
+    for (const layer of touched) await layoutSections(layer);
+    const check = validateGraph({ ...graph, id: 'check' });
+    if (!check.ok) fail('That would make an invalid map: ' + check.errors[0]);
+    const { version, operations } = publish(docs, id, graph, '');
+    if (title) { const name = text(title, 'The title', 60); operations.push({ op: 'update', path: baseOf(id) + 'meta/main', data: { title: name } }, { op: 'update', path: 'pipelines/' + id, data: { title: name } }); }
+    return { operations, result: { version, graph, kept, levels: levelKeys(graph).filter(key => touched.has(getLevel(graph, key).layers?.logic)) } };
   });
 }
 

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore, readStore } from '../src/server/store.mjs';
 import { locate, map as drawMap, readProject } from '../src/map/index.mjs';
 import { chooseEntry } from '../src/map/select.mjs';
-import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh } from '../src/map/project.mjs';
+import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection, refresh, refineMap } from '../src/map/project.mjs';
 import { currentGraph, findNode, pendingRequests } from '../src/map/maps.mjs';
 import { mapText, requestText } from '../src/text.mjs';
 import { createModel } from '../src/canvas/model.js';
@@ -122,6 +122,34 @@ test('plain names from the agent stay on every map and redraw', async t => {
   const second = await createMap(p, 'checkout');
   assert.ok(step(currentGraph(p.docs(), second.id), 'Pack the order'));
   await assert.rejects(nameBlocks(p, id, [{ block: graph.layers.logic.nodes.find(n => n.kind === 'input').id, label: 'x' }]), /does not stand for a function/);
+});
+
+test('the agent makes a map readable: names, frames and sections, while steps and arrows stay exact', async t => {
+  const p = await project(t, { 'a.mjs': `export function place(order, gift) {\n  const good = check(order);\n  const priced = price(good);\n  let parcel = priced;\n  if (gift) {\n    const paper = wrap(priced);\n    parcel = ribbon(paper);\n  }\n  const sent = send(parcel);\n  return sent;\n}\n${['check', 'price', 'wrap', 'ribbon', 'send'].map(leaf).join('')}` });
+  const { id, graph } = await createMap(p, 'place'), at = label => step(graph, label).id, path = graph.layers.logic.groups.find(g => g.kind === 'path');
+  const facts = g => [g.layers.logic.nodes.map(n => [n.key, n.ref]), g.layers.logic.edges.map(e => [e.from, e.to, e.label, e.kind])];
+  await refineMap(p, id, { title: 'Placing an order', blocks: { [at('send')]: { name: 'Ship the parcel', desc: 'Hands it to the courier.' }, [path.id]: { name: 'If it is a gift' } }, sections: [{ name: 'Prepare the order', desc: 'Check and price.', blocks: [at('check'), at('price')] }] });
+  const next = currentGraph(p.docs(), id), section = next.layers.logic.groups.find(g => g.by === 'agent');
+  assert.deepEqual(facts(next), facts(graph), 'no step or arrow changed');
+  assert.deepEqual([section.label, section.folded, section.members], ['Prepare the order', true, [at('check'), at('price')]]);
+  assert.equal(step(next, 'Ship the parcel').renamedFrom, 'send'); assert.equal(next.layers.logic.groups.find(g => g.id === path.id).label, 'If it is a gift');
+  assert.equal(p.docs()['pipelines/' + id].title, 'Placing an order');
+  assert.match(mapText(next, 'root'), /Ship the parcel = send @ a\.mjs/);
+  const shown = next.layers.logic.nodes.filter(n => !section.members.includes(n.id)), box = { x: section.x, y: section.y + (section.h - 64) / 2, w: 230, h: 64 };
+  for (const n of shown) assert.ok(n.x >= box.x + box.w || n.x + n.w <= box.x || n.y >= box.y + box.h || n.y + n.h <= box.y, n.label + ' is not under the section');
+  // Opened on the canvas, the section has room.
+  const model = createModel(next); model.dispatch({ type: 'updateLayerGroup', layer: 'logic', id: section.id, patch: { folded: false } });
+  const open = model.getState().graph.layers.logic, frame = open.groups.find(g => g.id === section.id);
+  for (const n of open.nodes.filter(item => !section.members.includes(item.id))) assert.ok(n.x >= frame.x + frame.w || n.x + n.w <= frame.x || n.y >= frame.y + frame.h || n.y + n.h <= frame.y, n.label + ' is not under the open section');
+  for (const [wording, message] of [[{ blocks: { n999: { name: 'x' } } }, /not on this map/], [{ sections: [{ name: 'Mixed', blocks: [at('price'), at('wrap')] }] }, /would cut through "If it is a gift"/], [{ sections: [{ name: 'One', blocks: [at('send')] }] }, /at least two/], [{ arrows: [] }, /Unknown: arrows/]])
+    await assert.rejects(refineMap(p, id, wording), message);
+  // What the developer names wins, and all of it is there after the code changed.
+  send(p, id, m => m.dispatch({ type: 'updateLayerNode', layer: 'logic', id: at('wrap'), patch: { label: 'My paper' } }));
+  assert.deepEqual((await refineMap(p, id, { blocks: { [at('wrap')]: { name: 'Wrap' } } })).kept, ['My paper']);
+  await p.write('a.mjs', (await readFile(join(p.root, 'a.mjs'), 'utf8')).replace('return sent;', 'return check(sent);'));
+  const { graph: redrawn } = await refresh(p, id), labels = steps(redrawn).map(n => n.label);
+  for (const label of ['My paper', 'Ship the parcel']) assert.ok(labels.includes(label), label);
+  assert.ok(redrawn.layers.logic.groups.some(g => g.by === 'agent' && g.folded && g.label === 'Prepare the order'));
 });
 
 test('a class named in the request starts at the method that runs it', async t => {

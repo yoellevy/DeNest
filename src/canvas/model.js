@@ -164,6 +164,7 @@ const EDITS = {
       if (n.by !== 'user' && text !== n.label && n.renamedFrom == null) n.renamedFrom = n.label;
       if (n.renamedFrom === text) delete n.renamedFrom;
       n.label = text;
+      delete n.namedBy;
       n.engine = { ...(n.engine ?? {}), named: true };
     }
     if (desc != null) { n.desc = String(desc).slice(0, 2000); n.descEdited = true; }
@@ -233,6 +234,7 @@ const EDITS = {
       if (gr.by !== 'user' && text !== gr.label && gr.renamedFrom == null) gr.renamedFrom = gr.label;
       if (gr.renamedFrom === text) delete gr.renamedFrom;
       gr.label = text;
+      delete gr.namedBy;
     }
     if (desc != null) { gr.desc = String(desc).slice(0, 2000); gr.descEdited = true; }
     if (kind != null) {
@@ -248,7 +250,7 @@ const EDITS = {
       for (const k of Object.keys(look)) if (look[k] === undefined) delete look[k];
       if (Object.keys(look).length) gr.style = look; else delete gr.style;
     }
-    if (folded != null) { if (folded) gr.folded = true; else delete gr.folded; }
+    if (folded != null) { if (folded) gr.folded = true; else { delete gr.folded; makeRoom(layerIn(lv, cmd.layer), gr); } }
   },
   // Where blocks sit in a layer DeNest draws (Logic). Their arrows are drawn again around them by the canvas, and
   // their frames measured again, so only positions change.
@@ -420,6 +422,21 @@ const EDITS = {
 };
 
 const clampZoom = (z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+// A section that was closed opens to its full size: what stands in its way moves aside.
+function makeRoom(layer, gr) {
+  if (!gr.w) return;
+  const closed = layer.groups.filter(g => g !== gr && g.folded && !g.removed && g.w && !g.members.some(id => gr.members.includes(id)));
+  const units = [...closed.map(g => ({ x: g.x, y: g.y + (g.h - 64) / 2, w: 230, h: 64, items: [g, ...layer.nodes.filter(n => g.members.includes(n.id))] })),
+    ...layer.nodes.filter(n => !gr.members.includes(n.id) && !closed.some(g => g.members.includes(n.id))).map(n => ({ x: n.x, y: n.y, w: n.w ?? 210, h: n.h ?? 60, items: [n] }))];
+  if (!units.some(u => u.x < gr.x + gr.w && gr.x < u.x + u.w && u.y < gr.y + gr.h && gr.y < u.y + u.h)) return;
+  const middle = gr.y + gr.h / 2, dx = Math.max(0, gr.w - 230), dy = Math.max(0, (gr.h - 64) / 2);
+  for (const u of units) {
+    const right = u.x >= gr.x + 230 ? dx : 0, down = right || u.x + u.w <= gr.x ? 0 : u.y + u.h / 2 > middle ? dy : -dy;
+    for (const item of u.items) { item.x += right; item.y += down; }
+  }
+  for (const n of layer.nodes) n.rewired = true;
+}
 
 export function createModel(graph) {
   let state = { graph: normalizeGraph(graph), view: { level: ROOT, zoom: 1, panX: 0, panY: 0 }, selection: [], dirty: false };

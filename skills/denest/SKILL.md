@@ -12,11 +12,31 @@ DeNest draws a small map of **one flow** from the code, on this computer. The de
 If it says setup is needed, ask the developer before running `denest setup`: it downloads three packages from npm, once.
 
 ## Make a map
-Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. Reply with the link and one or two sentences from what it printed, and say what it lists as not seen. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
+Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. After refining it (below), reply with the link and one or two sentences from the map, and say what it lists as not seen. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
 
 **Never draw, add or describe a block the map does not have.** The map comes from the code. Where it could not tell what a call runs, and that matters, use `denest correct`.
 
-Maps show code names. If the developer asks for plain names: `denest name n3="Encode the prompt" n5="Remove noise"`.
+## Then make it readable
+The new map shows code names. Before you give the link, improve it once with `denest refine`, so a person who does not know the code can follow it. Do the same for the inside of a block when the developer asks about it (`denest read --level sub:<block>`).
+
+1. Start from what `denest map` printed: steps, data and `path:line`. That is usually enough for most blocks.
+2. For a block you cannot explain from its name, look it up with Graphify when the project has `graphify-out/graph.json` (`graphify explain|callees|outline NAME`), and read only the lines it or the map points to. Without Graphify, read just the lines at the block's `path:line`. Do not read whole files.
+3. Send the wording:
+
+```
+denest refine <<'EOF'
+{"title": "Making an image from a prompt",
+ "blocks": {"n31": {"name": "Remove the noise", "desc": "Turns noise into an image step by step, guided by the prompt."},
+            "g12_3": {"name": "If there is a negative prompt"}},
+ "sections": [{"name": "Understand the prompt", "desc": "Turns the text into numbers.", "blocks": ["n28", "n29"]}]}
+EOF
+```
+
+- **Names**: what the step does for the reader, 2 to 5 words, in the developer's language. `desc`: one sentence. Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on".
+- **Sections** merge steps that serve one purpose into one block that opens. Aim for 3 to 7 blocks on a level; leave a small level alone. A section stays fully inside or around a loop or path, and inputs and results stay outside.
+- **Only wording and grouping.** You cannot add steps, ifs or arrows here. Say only what the code shows; leave a name as it is when you are not sure. If a step or if is missing, tell the developer, or use `denest correct`.
+
+Names the developer gave are kept. All of it stays when the map is drawn again; after `denest done` or `redraw`, name only what is new. `denest name n3="…"` gives a function a name on every map.
 
 ## Handle a request from the canvas
 Requests arrive with the developer's next message (or run `denest requests`).

@@ -8,7 +8,7 @@ let elk = null;
 const engine = () => elk ??= new (require('elkjs/lib/elk.bundled.js'))();
 
 const round = value => Math.round(value * 10) / 10;
-export const blockSize = node => ['input', 'portal', 'result', 'error'].includes(node.kind) ? { w: 180, h: 44 } : { w: 210, h: 60 };
+export const blockSize = node => node.kind === 'folded' ? { w: 230, h: 64 } : ['input', 'portal', 'result', 'error'].includes(node.kind) ? { w: 180, h: 44 } : { w: 210, h: 60 };
 
 export async function layoutLevel(layer) {
   const groups = [...(layer.groups ?? [])].sort((a, b) => a.members.length - b.members.length);
@@ -68,6 +68,32 @@ export async function layoutLevel(layer) {
   };
   collect(out);
   layer.laidOut = true;
+  return layer;
+}
+
+// A level with sections: closed ones take the room of one block, and their steps keep their own layout behind it.
+export async function layoutSections(layer) {
+  for (const g of layer.groups) for (const key of ['x', 'y', 'w', 'h']) delete g[key];
+  for (const n of layer.nodes) { delete n.moved; delete n.rewired; }
+  await layoutLevel(layer);
+  const closed = layer.groups.filter(g => g.by === 'agent' && g.folded && !g.removed);
+  if (!closed.length) return layer;
+  const foldOf = new Map(closed.flatMap(g => g.members.map(id => [id, g]))), at = id => foldOf.get(id)?.id ?? id, edges = new Map();
+  for (const e of layer.edges) if (at(e.from) !== at(e.to)) edges.set(foldOf.has(e.from) || foldOf.has(e.to) ? `${at(e.from)}>${at(e.to)}:${e.label}` : e.id, { ...e, from: at(e.from), to: at(e.to) });
+  const ports = (id, end, name) => [...new Set([...edges.values()].filter(e => e[end] === id).map(e => e[name]))];
+  const inside = g => closed.some(c => c === g || g.members.every(id => c.members.includes(id)));
+  const small = { nodes: [...layer.nodes.filter(n => !foldOf.has(n.id)).map(n => ({ ...n })), ...closed.map(g => ({ id: g.id, kind: 'folded', ins: ports(g.id, 'to', 'label'), outs: ports(g.id, 'from', 'label') }))],
+    groups: layer.groups.filter(g => !inside(g)).map(g => ({ ...g, members: [...new Set(g.members.map(at))] })), edges: [...edges.values()] };
+  await layoutLevel(small);
+  const placed = new Map([...small.nodes, ...small.groups, ...small.edges].map(item => [item.id, item]));
+  for (const c of closed) {
+    const { x, y } = placed.get(c.id), dx = x - c.x, dy = y - (c.h - 64) / 2 - c.y;
+    for (const item of [...layer.nodes.filter(n => foldOf.get(n.id) === c), ...layer.groups.filter(g => g.members.every(id => c.members.includes(id)))]) { item.x = round(item.x + dx); item.y = round(item.y + dy); }
+    for (const e of layer.edges) if (foldOf.get(e.from) === c && foldOf.get(e.to) === c) e.points = e.points?.map(([px, py]) => [round(px + dx), round(py + dy)]);
+  }
+  for (const n of layer.nodes) if (!foldOf.has(n.id)) { const p = placed.get(n.id); n.x = p.x; n.y = p.y; }
+  for (const g of layer.groups) if (!inside(g)) { const { x, y, w, h } = placed.get(g.id); Object.assign(g, { x, y, w, h }); }
+  for (const e of layer.edges) if (at(e.from) !== at(e.to)) e.points = foldOf.has(e.from) || foldOf.has(e.to) ? [] : placed.get(e.id)?.points;
   return layer;
 }
 

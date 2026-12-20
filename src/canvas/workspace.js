@@ -21,7 +21,7 @@ export function mountCanvasWorkspace(root, model, sync, refreshPanel, renderIcon
   themeLabel.append(theme);settings.append(make('h3','','Settings'),themeLabel,make('p','setting-help','System follows your device appearance.'));
   settings.append(make('h3','','Touch controls'),make('p','setting-help','Two fingers to pan and zoom. One finger to tap or drag objects. Hold for more actions.'));
   const close=()=>{open=null;refresh();};
-  function show(name){if(name==='menu')menuView='main';open=open===name?null:name;if(open==='plan'||open==='manage'){
+  function show(name){if(name==='menu')menuView='main';open=open===name?null:name;if(open==='manage'){
     model.select([]);sync.selectProjectItems?.([]);$(`[data-tab="${open}"]`).click();
   }refresh();}
   const picker=button('Pipelines ▾',()=>show('projects'));picker.id='project-picker';picker.setAttribute('aria-expanded','false');
@@ -30,7 +30,7 @@ export function mountCanvasWorkspace(root, model, sync, refreshPanel, renderIcon
   header.insertBefore(picker,header.querySelector('.spacer'));header.insertBefore(title,picker);header.insertBefore($('#pipeline-name'),picker);
   header.append(menuButton);
   menuMain.append(make('h3','menu-heading','Pipeline'));
-  for(const [text,name,glyph] of [['History','history','history'],['Plan','plan','plan'],['Manage pipeline','manage','settings']])menuMain.append(button(text,()=>show(name),glyph));
+  for(const [text,name,glyph] of [['History','history','history'],['Manage pipeline','manage','settings']])menuMain.append(button(text,()=>show(name),glyph));
   menuMain.append($('#tidy'));
   const exportButton=button('Export',()=>{menuView='export';refresh();},'download');exportButton.id='open-export';exportButton.insertAdjacentHTML('beforeend',renderIcon('right'));menuMain.append(exportButton);
   menuMain.append(make('div','menu-separator'),button('Settings',()=>show('settings'),'settings'));
@@ -88,7 +88,7 @@ export function mountCanvasWorkspace(root, model, sync, refreshPanel, renderIcon
     picker.setAttribute('aria-expanded',String(open==='projects'));menuButton.setAttribute('aria-expanded',String(open==='menu'));
     const projectSelection=!!sync.state.project?.selection?.length;
     const selected=state.selection.length>0;
-    const workflow=open==='plan'||open==='manage';
+    const workflow=open==='manage';
     const inspector=selected&&dismissed!==key&&!open&&!workflow&&!(projectSelection&&open==='projects');
     side.hidden=!(workflow||(projectSelection&&open==='projects')||(inspector&&!minimized));
     restore.hidden=!(inspector&&minimized);
@@ -115,7 +115,6 @@ export function mountCanvasWorkspace(root, model, sync, refreshPanel, renderIcon
   return {
     refresh,
     closeTransientPanels(){open=null;refresh();},
-    openPlan(){if(open!=='plan')show('plan');},
     dismissSelection(){dismissed=selectionKey();open=null;refresh();},
     revealSelection(force=false){dismissed=null;open=null;if(force){minimized=false;choice='open';}refresh();},
     showContext(point,title,actions){

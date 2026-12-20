@@ -294,7 +294,7 @@ export function layoutGraph(graph) {
   return out;
 }
 
-// Three-way merge by id: the person's draft re-applied onto Claude's newer version.
+// Three-way merge by id: the person's draft re-applied onto a newer version.
 export function rebase(base, draft, theirs) {
   const fb = flatten(base);
   const fd = flatten(draft);
@@ -312,7 +312,7 @@ export function rebase(base, draft, theirs) {
     else if (same(d, t)) pick = t;
     else {
       pick = t;
-      clashes.push({ id, reason: !t ? 'deleted by Claude' : !d ? 'you deleted it' : 'both changed' });
+      clashes.push({ id, reason: !t ? 'deleted on the new map' : !d ? 'you deleted it' : 'both changed' });
     }
     if (pick) picked.push(pick);
   }
@@ -327,7 +327,7 @@ export function rebase(base, draft, theirs) {
     target[`${kind}s`].push(clone(item));
   }
   // Layers DeNest draws (Logic, Flow), merged the same way, item by item: your sketch and notes on one side, the
-  // server's newer names or layout on the other.
+  // new map's names or layout on the other.
   const layerOf = (g, level, name) => (level === ROOT ? g : g?.subgraphs?.[level])?.layers?.[name];
   for (const level of [ROOT, ...Object.keys(out.subgraphs)]) {
     const target = level === ROOT ? out : out.subgraphs[level];
@@ -352,7 +352,7 @@ export function rebase(base, draft, theirs) {
             if (x === y) return mt.get(id) ? [clone(mt.get(id))] : [];
             if (x === z || y === z) return md.get(id) ? [clone(md.get(id))] : [];
             const bi = mb.get(id), di = md.get(id), ti = mt.get(id);
-            if (!di || !ti) { clashes.push({ id, reason: !ti ? 'deleted by Claude' : 'you deleted it' }); return ti ? [clone(ti)] : []; }
+            if (!di || !ti) { clashes.push({ id, reason: !ti ? 'deleted on the new map' : 'you deleted it' }); return ti ? [clone(ti)] : []; }
             // Both sides changed the same block: keep their version, with the fields you changed on top
             // (a block you moved keeps its new place when its name arrives meanwhile).
             const out = clone(ti);
@@ -385,7 +385,7 @@ export function rebase(base, draft, theirs) {
   return { graph: out, clashes };
 }
 
-// What Claude needs from a Send in one document: labelled changes, open notes with their targets, and files.
+// What the agent needs from a Send in one document: labelled changes, open notes with their targets, and files.
 // Everything the person has sketched in the Logic layer and DeNest has not redrawn yet: blocks and arrows they added
 // (with the data each takes and gives, and the blocks at the other end), DeNest blocks and arrows marked to remove,
 // and renames. All of it goes with every Send, so a sketch is never lost if one Send fails or is not built yet; it

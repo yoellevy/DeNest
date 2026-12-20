@@ -1,0 +1,223 @@
+// The maps of one project: made, opened step by step, redrawn and corrected. Works on a store with read() and
+// commit(operations, revision), which the local server and the commands both have (src/server).
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { allIds, getLevel } from '../canvas/graph.js';
+import { baseOf, currentGraph, fail, findNode, layerNodes, levels, pendingRequests } from './maps.mjs';
+import { boundedRead } from '../read/scanner.mjs';
+import { carryEdits } from './carry.mjs';
+import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
+
+const unitOf = node => node.room ?? node.engine?.unit ?? null;
+const numbered = (ids, letter) => Math.max(0, ...[...ids].map(id => Number(new RegExp(`^${letter}(\\d+)$`).exec(id)?.[1] ?? 0)));
+const nextVersion = (docs, id) => 'v' + (Math.max(0, ...Object.keys(docs).filter(path => path.startsWith(baseOf(id) + 'graphs/')).map(path => Number(path.split('/').at(-1).slice(1)) || 0)) + 1);
+
+// Several writers can meet (the page, the server, a command): read again and retry instead of overwriting.
+async function write(store, change) {
+  for (let left = 4; ; left--) {
+    const state = await store.read(), { operations, result } = change(state.docs);
+    try { if (operations.length) await store.commit(operations, state.revision); return result; }
+    catch (error) { if (error.status !== 409 || !left) throw error; }
+  }
+}
+function publish(docs, id, graph, summary) {
+  const base = baseOf(id), version = nextVersion(docs, id);
+  return { version, operations: [
+    { op: 'create', path: base + 'graphs/' + version, data: { ...graph, id: version, parent: docs[base + 'meta/main']?.currentVersion ?? null, author: 'denest' } },
+    { op: 'update', path: base + 'meta/main', data: { currentVersion: version, status: 'waiting_user', statusText: summary.slice(0, 200), summary } }] };
+}
+const handled = (id, requestId, response) => ({ op: 'update', path: `${baseOf(id)}events/${requestId}`, data: { handled: true, completedAt: Date.now(), response } });
+
+// Plain names the agent gave functions (denest name), shown on every map. Code names are the default and stay in ref.
+export function applyNames(graph, names = {}) {
+  for (const node of levels(graph).flatMap(layerNodes)) {
+    const name = names[unitOf(node)];
+    if (!name || node.renamedFrom || /^create /.test(node.label)) continue;
+    node.label = (name.label + (/ \([^()]+\)$/.exec(node.label)?.[0] ?? '')).slice(0, 60);
+    if (name.desc && !node.descEdited) node.desc = name.desc;
+  }
+  // Dotted ends name the block one level up that they lead to; stand-ins the block they stand for.
+  for (const level of levels(graph)) {
+    for (const node of level.layers?.logic?.nodes ?? []) {
+      if (!node.portal || !node.link) continue;
+      const target = getLevel(graph, node.link.level)?.layers?.logic?.nodes.find(item => item.id === node.link.node);
+      if (!target || !names[unitOf(target)]) continue;
+      if (node.portal === 'in' && node.data) node.from = target.label;
+      else node.label = (node.portal === 'in' ? '← ' + target.label : target.label + ' ↗').slice(0, 60);
+    }
+    for (const node of level.nodes ?? []) if (node.link && !node.link.pipeline) { const target = findNode(graph, node.link.node); if (target && names[unitOf(target)]) node.label = target.label; }
+  }
+  return graph;
+}
+
+export async function createMap({ root, store }, intent = '') {
+  const drawn = await drawMap(root, intent), id = 'p' + randomUUID().replaceAll('-', '').slice(0, 12), at = Date.now();
+  const title = (intent.replace(/\s+/g, ' ').trim() || 'Overview').slice(0, 60);
+  await write(store, docs => ({ operations: [
+    { op: 'create', path: `pipelines/${id}/graphs/v1`, data: { ...applyNames(drawn.graph, docs['meta/names']), id: 'v1', parent: null, author: 'denest' } },
+    { op: 'create', path: `pipelines/${id}/meta/main`, data: { title, target: '', currentVersion: 'v1', status: 'waiting_user', statusText: '', summary: drawn.summary, progress: {}, createdAt: at } },
+    { op: 'create', path: `pipelines/${id}`, data: { title, createdAt: at, deleted: false } }] }));
+  return { id, title, ...drawn };
+}
+
+function attachInside(graph, node, { nodes, edges, groups, subgraphs, layers }) {
+  node.child = 'sub:' + node.id;
+  graph.subgraphs = { ...(graph.subgraphs ?? {}), ...subgraphs, [node.child]: { nodes, edges, groups, ...(layers ? { layers } : {}) } };
+  if (node.engine) delete node.engine.expandable;
+  delete node.expandable;
+}
+const stepsIn = level => (level.layers?.logic?.nodes ?? []).filter(node => !node.portal && !['input', 'result', 'error', 'store'].includes(node.kind)).length;
+async function insideOf(root, graph, source) {
+  const ids = allIds(graph);
+  return expand(root, source, { startNode: numbered(ids, 'n'), startEdge: numbered(ids, 'e') });
+}
+
+// Opens a block: its inside is drawn from the code and saved as the block's inner level.
+export async function openInside({ root, store }, id, nodeId, requestId = null) {
+  const { docs } = await store.read(), graph = currentGraph(docs, id), node = graph && findNode(graph, nodeId);
+  if (!node) fail('That block is not on this map any more', 404);
+  const done = text => requestId ? [handled(id, requestId, text)] : [];
+  if (node.child && layerNodes(graph.subgraphs?.[node.child] ?? {}).length) { if (requestId) await store.commit(done('Already open')); return; }
+  const source = node.engine?.unit || node.engine?.file ? node.engine : node.room ? { unit: node.room } : locate((await readProject(root)).graph, node);
+  if (!source) fail(node.kind === 'library' ? `${node.label} runs code of a library, which is not part of this project` : `DeNest could not find the code behind "${node.label}". Give the block a code reference (path:line)`);
+  const inner = await insideOf(root, graph, source);
+  if (!inner || (stepsIn(inner) === 0 && inner.nodes.length < 2)) fail(`${node.label} has no steps to open: it calls no other code`);
+  await write(store, docs => {
+    if (docs[baseOf(id) + 'meta/main'].currentVersion !== graph.id) fail('The map changed meanwhile; open the block again');
+    const next = structuredClone(graph);
+    attachInside(next, findNode(next, nodeId), inner);
+    const { operations } = publish(docs, id, applyNames(next, docs['meta/names']), '');
+    return { operations: [...operations, ...done(`Mapped inside ${node.label}`)] };
+  });
+}
+
+// The same map again from the code as it is now. Names, looks, notes, places and opened blocks stay; sketched changes
+// go, because the code has them now. The version before it stays in History.
+export async function refresh({ root, store }, id, { summary = null, requestIds = [] } = {}) {
+  const { docs } = await store.read(), before = currentGraph(docs, id);
+  if (!before) fail('That map does not exist', 404);
+  const close = requestIds.map(item => handled(id, item, summary ?? 'Done'));
+  if (before.engine?.mode !== 'flow') {
+    await write(store, () => ({ operations: [...close, { op: 'update', path: baseOf(id) + 'meta/main', data: { status: 'waiting_user', statusText: summary ?? '' } }] }));
+    return { redrawn: false, graph: before };
+  }
+  const { graph, summary: start, notSeen } = await drawMap(root, before.engine.intent ?? '', { from: before.engine.entry });
+  // Blocks that were open open again, when they are still there.
+  const had = new Set(levels(before).flatMap(layerNodes).filter(node => node.child && unitOf(node) && layerNodes(before.subgraphs?.[node.child] ?? {}).length).map(unitOf));
+  for (let round = 0, left = 12; left > 0 && round < 4; round++) {
+    const closed = levels(graph).flatMap(layerNodes).filter(node => !node.child && !node.link && had.has(unitOf(node)));
+    if (!closed.length) break;
+    for (const node of closed.slice(0, left)) {
+      left--; had.delete(unitOf(node));
+      const inner = await insideOf(root, graph, { unit: unitOf(node) });
+      if (inner) attachInside(graph, node, inner);
+    }
+  }
+  return write(store, docs => {
+    if (docs[baseOf(id) + 'meta/main'].currentVersion !== before.id) fail('The map changed meanwhile; try again');
+    applyNames(graph, docs['meta/names']);
+    carryEdits(before, graph);
+    const gone = !graph.engine || graph.engine.entry !== before.engine.entry;
+    const { version, operations } = publish(docs, id, graph, [summary, gone ? start : null].filter(Boolean).join(' ') || 'Drawn again from the code.');
+    return { operations: [...operations, ...close], result: { redrawn: true, graph, version, notSeen, changed: outline(before) !== outline(graph), ...(gone ? { moved: start } : {}) } };
+  });
+}
+const outline = graph => levels(graph).map(level => (level.layers?.logic?.nodes ?? []).filter(n => n.by !== 'user').map(n => [n.ref ?? n.label, n.kind, n.when ?? ''].join('|')).join('\n')).sort().join('\n\n');
+
+export async function finishRequest(project, requestId, note = '') {
+  const { docs } = await project.store.read(), request = pendingRequests(docs).find(item => item.id === requestId);
+  if (!request) fail(`There is no open request ${requestId}`, 404);
+  // What was marked to remove and is still in the code is said plainly.
+  const asked = (request.brief?.sketch?.removed ?? []).filter(item => item.kind === 'block').map(item => findNode(request.graph, item.id)).filter(node => node && unitOf(node));
+  const summary = note || (request.type === 'explain' ? 'Your agent answered your question.' : 'Your agent made the change.');
+  if (request.type === 'explain') { await project.store.commit([handled(request.map, requestId, summary), { op: 'update', path: baseOf(request.map) + 'meta/main', data: { statusText: summary.slice(0, 200) } }]); return { map: request.map, redrawn: false }; }
+  const result = await refresh(project, request.map, { summary, requestIds: [requestId] });
+  const left = new Set(levels(result.graph).flatMap(level => level.layers?.logic?.nodes ?? []).map(unitOf));
+  return { map: request.map, ...result, stillThere: asked.filter(node => left.has(unitOf(node))).map(node => node.label) };
+}
+
+// Plain names for blocks: kept per function, so every map and every redraw has them.
+export async function nameBlocks({ store }, id, names) {
+  await write(store, docs => {
+    const graph = structuredClone(currentGraph(docs, id)), known = { ...docs['meta/names'] };
+    for (const { block, label, desc } of names) {
+      const node = findNode(graph, block);
+      if (!node) fail(`Block ${block} is not on this map`, 404);
+      if (!unitOf(node)) fail(`Block ${block} (${node.label}) does not stand for a function of this project, so it keeps its code name`);
+      known[unitOf(node)] = { label: label.slice(0, 60), ...(desc ? { desc: desc.slice(0, 300) } : {}) };
+    }
+    return { operations: [{ op: 'set', path: 'meta/names', data: known }, ...publish(docs, id, applyNames(graph, known), 'Your agent gave blocks plain names.').operations] };
+  });
+}
+
+// ---------- corrections: what a call in the code really runs, checked against the code before it is kept ----------
+
+function exactUnit(graph, query) {
+  const text = query.trim(), units = [...graph.units.values()], at = /^(.+):(\d+)$/.exec(text.replaceAll('\\', '/'));
+  if (at) {
+    const line = Number(at[2]), unit = units.filter(item => item.path === at[1] && item.start <= line && item.end >= line).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
+    return unit ?? fail(`Nothing is defined at ${text}`);
+  }
+  const same = units.filter(unit => unit.qname === text), found = same.length ? same : units.filter(unit => unit.qname.endsWith('.' + text) && unit.kind !== 'module');
+  if (found.length === 1) return found[0];
+  fail(found.length ? `Several are named ${text}; say which by path:line: ${found.slice(0, 8).map(unit => `${unit.path}:${unit.start}`).join(', ')}` : `This project has no class or function named ${text}`);
+}
+
+// Whether each name stands at the lines given as evidence. Imports, comments and the definition itself prove nothing.
+async function checkEvidence(root, evidence, names) {
+  const places = [], lines = [];
+  for (const place of evidence) {
+    const [, path, from, to] = /^(.+?):(\d+)(?:-(\d+))?$/.exec(String(place).trim().replaceAll('\\', '/').replace(/^\.\//, '')) ?? [];
+    if (!path) fail(`Give evidence as path:line, from the project folder: ${place}`);
+    const text = await boundedRead(root, path).catch(() => fail(`DeNest cannot read ${path}. Give the path from the project folder`));
+    const all = text.split(/\r?\n/), first = Number(from), last = Math.min(Number(to ?? from), first + 60);
+    if (first < 1 || first > all.length) fail(`${path} has only ${all.length} lines`);
+    places.push(`${path}:${first}${last > first ? '-' + last : ''}`);
+    lines.push(...all.slice(Math.max(0, first - 2), last + 1).filter(line => !/^\s*(?:import\b|from\s+\S+\s+import\b|#|\/\/)/.test(line)));
+  }
+  const escaped = name => name.replace(/[$]/g, '\\$&');
+  return { places, named: names.map(name => lines.some(line => new RegExp(`(?<![\\w$])${escaped(name)}(?![\\w$])`).test(line)
+    && !new RegExp(`^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:class|def|function)\\s+${escaped(name)}\\b`).test(line))) };
+}
+
+async function saveCorrections(root, items) {
+  await mkdir(dataFolder(root), { recursive: true });
+  const file = correctionsFile(root), temporary = `${file}.${randomUUID()}.tmp`;
+  await writeFile(temporary, JSON.stringify({ items }, null, 2) + '\n');
+  await rename(temporary, file);
+}
+
+// runs: [{ code, key? }]. Names the call by block, or by the function it is in and the call as written.
+export async function correct(project, { map: id, block, inside, call, runs, by = null, evidence = [], said = '', request = null }) {
+  const { root, store } = project, { graph } = await readProject(root), { docs } = await store.read();
+  const node = block && findNode(currentGraph(docs, id), block);
+  if (block && !node) fail(`Block ${block} is not on this map`, 404);
+  if (node && !node.call) fail('This block does not stand for a call, so there is nothing to correct. Name the block of the call itself, or give --in and --call');
+  const at = node ? graph.units.get(node.call.in) : exactUnit(graph, inside);
+  if (!at) fail('The function this call is in is no longer in the code');
+  const place = node ? node.call.place : call.replace(/^(?:self|this)\./, 'this.').replace(/\(.*$/, '');
+  const units = runs.map(run => exactUnit(graph, run.code));
+  if (units.every(unit => unit.id === at.id)) fail('That is the function the call is in, not what the call runs');
+  const proof = unit => ['forward', '__call__', '__init__', 'constructor'].includes(unit.name) ? unit.qname.split('.').at(-2) ?? unit.name : unit.name;
+  const { places, named } = await checkEvidence(root, evidence, units.map(proof));
+  const fact = { id: 't' + randomUUID().slice(0, 8), in: at.id, place, runs: units.map((unit, i) => ({ ...(runs[i].key ? { key: runs[i].key } : {}), unit: unit.id })), ...(by ? { by } : {}),
+    checked: named.every(Boolean), evidence: places, from: said ? 'developer' : 'agent', ...(said ? { words: said.slice(0, 300) } : {}), at: Date.now() };
+  // One fact per place: the newest replaces the one before it.
+  const scope = unit => place.startsWith('this.') ? unit.path + '::' + unit.qname.split('.').slice(0, -1).join('.') : unit.id;
+  const others = (await readCorrections(root)).filter(old => !(old.place === place && graph.units.has(old.in) && scope(graph.units.get(old.in)) === scope(at)));
+  await saveCorrections(root, [...others, fact]);
+  const understood = `${node?.call.name ?? call} in ${at.qname} ${units.length > 1 ? 'can be' : 'runs'} ${units.map((unit, i) => `${runs[i].key ? runs[i].key + ' → ' : ''}${unit.qname}`).join(', ')}${by ? `, decided by ${by}` : ''}`;
+  return { id: fact.id, understood, checked: fact.checked, places, unconfirmed: units.filter((_, i) => !named[i]).map(unit => unit.qname),
+    ...await refresh(project, id, { summary: `DeNest understood: ${understood}.`, requestIds: request ? [request] : [] }) };
+}
+
+export async function listCorrections(root) {
+  const { graph } = await readProject(root), name = id => graph.units.get(id)?.qname ?? String(id).split('::').at(-1);
+  return (await readCorrections(root)).map(fact => ({ ...fact, text: `${fact.place.replace(/^this\./, 'self.')} in ${name(fact.in)}: ${fact.runs.map(run => (run.key ? run.key + ' → ' : '') + name(run.unit)).join(', ')}${fact.by ? `, decided by ${fact.by}` : ''}`, stale: graph.stale.includes(fact.id) }));
+}
+export async function forgetCorrection(project, id, fact, requestId = null) {
+  const items = await readCorrections(project.root);
+  if (!items.some(item => item.id === fact)) fail(`There is no correction ${fact}`, 404);
+  await saveCorrections(project.root, items.filter(item => item.id !== fact));
+  return refresh(project, id, { summary: 'DeNest forgot a correction and read the code again.', requestIds: requestId ? [requestId] : [] });
+}

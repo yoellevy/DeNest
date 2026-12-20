@@ -19,17 +19,17 @@ export function safeStorage() {
 }
 
 export function createSync({ claude, model, onChange = () => {}, now = () => Date.now(), storage = safeStorage(), pipelineId = 'main' }) {
-  const s = { mode: 'loading', meta: null, versions: {}, chat: [], plans: {}, threads: [], proposal:null, loaded: null, clashes: [], pingMode: 'manual', error: null, connectionError:null };
+  const s = { mode: 'loading', meta: null, versions: {}, chat: [], plans: {}, loaded: null, clashes: [], pingMode: 'manual', error: null, connectionError:null };
   const draftKey = `vpc-draft:${globalThis.location?.pathname ?? ''}`;
   let db = null;
   let room = null;
   let comments = null;
   let downloads = null;
   let sending = false;
-  let draftTimer = null, serverDraftTimer = null, serverDraft = null;
+  let draftTimer = null;
   const subscriptions = [];
   const set = (patch) => { Object.assign(s, patch); onChange(s); };
-  const fail = (e) => set({ connectionError: e?.code==='HTTP_429'?'Live updates paused — retrying shortly':e?.code==='HTTP_401'?'Server access expired — reconnect to the server':'Connection interrupted — reconnecting…' });
+  const fail = (e) => set({ connectionError: e?.code==='HTTP_429'?'Live updates paused — retrying shortly':e?.code==='HTTP_401'?'This page is out of date — run "denest open" again':'Connection interrupted — reconnecting…' });
   const writeError = (what) => (e) => set({ error: `${what} failed (${e?.code ?? e?.message ?? 'error'})` });
 
   const unsubscribeModel = model.subscribe((st) => {
@@ -38,20 +38,6 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
       if (st.dirty) storage.set(draftKey, JSON.stringify({ base: s.loaded, graph: st.graph }));
       else storage.remove(draftKey);
     }, 400);
-    // The same draft kept on the server, so a message in the coding chat can send edits not sent yet.
-    clearTimeout(serverDraftTimer);
-    serverDraftTimer = setTimeout(() => {
-      if (s.mode !== 'live' || !s.meta?.hosted || !db || !s.loaded) return;
-      const now_ = model.getState();
-      if (now_.dirty && hasGraphChanges(now_.graph, s.versions[s.loaded])) {
-        if (serverDraft === now_.graph) return;
-        serverDraft = now_.graph;
-        db.doc('drafts/main').set({ ...clone(now_.graph), id: 'draft', draftBase: s.loaded }).catch(() => {});
-      } else if (serverDraft) {
-        serverDraft = null;
-        db.doc('drafts/main').set({ cleared: true }).catch(() => {});
-      }
-    }, 2500);
   });
 
   function readDraft() {
@@ -65,8 +51,8 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
     if (st.dirty && s.loaded && s.versions[s.loaded]) {
       const { graph, clashes } = rebase(normalizeGraph(s.versions[s.loaded]), st.graph, normalizeGraph(s.versions[cur]));
       s.loaded = cur;
-      // The edits were sent another way (from the coding chat): nothing is left to send.
-      if (!clashes.length && !hasGraphChanges(graph, s.versions[cur])) { model.load(s.versions[cur]); storage.remove(draftKey); serverDraft = null; set({ clashes: [] }); return; }
+      // The newer map already has these edits: nothing is left to send.
+      if (!clashes.length && !hasGraphChanges(graph, s.versions[cur])) { model.load(s.versions[cur]); storage.remove(draftKey); set({ clashes: [] }); return; }
       model.load(graph, { dirty: true });
       set({ clashes });
       return;
@@ -77,7 +63,7 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
       model.load(draft.graph, { dirty: true });
       set({ clashes: [] });
     } else if (draft?.base && s.versions[draft.base]) {
-      // Claude moved on while the page was closed: keep the person's draft by rebasing it.
+      // The map moved on while the page was closed: keep the person's draft by rebasing it.
       const { graph, clashes } = rebase(normalizeGraph(s.versions[draft.base]), draft.graph, normalizeGraph(s.versions[cur]));
       model.load(graph, { dirty: true });
       set({ clashes });
@@ -162,13 +148,10 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
         for (const d of snap.docs) plans[d.id] = d.data();
         set({ plans,connectionError:null });
       }, fail));
-      subscriptions.push(db.doc('proposals/current').onSnapshot(doc=>set({proposal:doc.exists?doc.data():null}),fail));
-      subscriptions.push(db.collection('threads').onSnapshot(snap => set({ threads: snap.docs.map(d => d.data()).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)) }), fail));
       return set({ mode: canWrite ? 'live' : 'readonly' });
     },
     send() {
       if (s.mode !== 'live' || sending || s.meta?.status === 'claude_working') return null;
-      if(s.meta?.hosted&&!hasGraphChanges(model.getState().graph,s.versions[s.loaded]))return null;
       sending = true;
       const vId = nextVersionId();
       ping({ event: 'send', version: vId });
@@ -198,30 +181,12 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
     requestPlan() {
       if (s.mode !== 'live' || s.meta?.status === 'claude_working' || !s.meta?.currentVersion) return null;
       const version = s.meta.currentVersion;
-      if(!s.meta.hosted)ping({ event: 'plan', version });
+      ping({ event: 'plan', version });
       s.meta = { ...s.meta, status: 'claude_working' }; // lock at once; the snapshot confirms it
       return (async () => {
         await addEvent({ type: 'plan', version });
-        if(!s.meta?.hosted)await db.doc('meta/main').update({ status: 'claude_working' });
+        await db.doc('meta/main').update({ status: 'claude_working' });
       })().catch(writeError('plan request'));
-    },
-    // Apply a proposed map. Edits not sent yet that only touch the map (moves, looks, names) are saved first as a
-    // version of their own, without asking the agent anything, and carried onto the new map by the server.
-    applyProposal(proposal, allowRemoveSubgraphs) {
-      if(s.mode!=='live'||s.meta?.status==='claude_working'||s.proposal?.jobId!==proposal.jobId)return null;
-      return (async () => {
-        let version = proposal.baseVersion;
-        const st = model.getState();
-        if (st.dirty && hasGraphChanges(st.graph, s.versions[s.loaded])) {
-          version = nextVersionId();
-          const graph = { ...clone(st.graph), id: version, parent: s.loaded, author: 'user', sentAt: now() };
-          await db.doc(`graphs/${version}`).set(graph);
-          s.loaded = version;
-          await db.doc('meta/main').update({ currentVersion: version });
-          if (model.getState().graph === st.graph) { model.markClean(); storage.remove(draftKey); }
-        }
-        await addEvent({type:'apply_proposal',version,jobId:proposal.jobId,allowRemoveSubgraphs});
-      })().catch(writeError('apply proposal'));
     },
     approve() {
       if (s.mode !== 'live') return null;
@@ -252,17 +217,6 @@ export function createSync({ claude, model, onChange = () => {}, now = () => Dat
     forgetFact(fact) {
       if (s.mode !== 'live') return null;
       return addEvent({ type: 'forget', fact, version: s.loaded ?? s.meta?.currentVersion }).then(() => set({})).catch(writeError('forget'));
-    },
-    // A reply on a review thread, and agreed, dropped or open.
-    replyThread(id, { text = '', status } = {}) {
-      const thread = s.threads.find(t => t.id === id), clean = String(text).trim().slice(0, 4000);
-      if (!thread || s.mode !== 'live' || (!clean && !status)) return null;
-      return db.doc('threads/' + id).update({ messages: [...(thread.messages ?? []), ...(clean ? [{ by: 'user', text: clean }] : [])], ...(status ? { status } : {}) }).catch(writeError('reply'));
-    },
-    // Whether the agent waits for the whole plan to be approved (default) or may start on agreed items.
-    setStartBeforeApproval(on) {
-      if (s.mode !== 'live') return null;
-      return db.doc('meta/main').update({ startBeforeApproval: !!on }).catch(writeError('setting'));
     },
     postChat(text) {
       const clean = String(text ?? '').trim();

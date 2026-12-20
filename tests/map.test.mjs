@@ -1,0 +1,185 @@
+// From a request to a map, its blocks opened, edits sent, the code changed and the map drawn again.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, writeFile, readFile, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openStore, readStore } from '../src/server/store.mjs';
+import { locate, map as drawMap, readProject } from '../src/map/index.mjs';
+import { chooseEntry } from '../src/map/select.mjs';
+import { createMap, openInside, finishRequest, nameBlocks, correct, listCorrections, forgetCorrection } from '../src/map/project.mjs';
+import { currentGraph, findNode, pendingRequests } from '../src/map/maps.mjs';
+import { mapText, requestText } from '../src/text.mjs';
+import { createModel } from '../src/canvas/model.js';
+import { buildBrief, validateGraph } from '../src/canvas/graph.js';
+
+const home = fileURLToPath(new URL('..', import.meta.url));
+const leaf = name => `export function ${name}(x) {\n  let y = x;\n  y = y + 1;\n  y = y * 2;\n  return y;\n}\n`;
+const shop = {
+  'src/shop.mjs': `import { check, pack, send } from './steps.mjs';\nexport function checkout(order, fast) {\n  const checked = check(order);\n  const parcel = pack(checked);\n  const sent = send(parcel);\n  return sent;\n}\n`,
+  'src/steps.mjs': `import { weigh, seal } from './box.mjs';\n${leaf('check')}export function pack(order) {\n  const weight = weigh(order);\n  const box = seal(weight);\n  return box;\n}\n${leaf('send')}`,
+  'src/box.mjs': leaf('weigh') + leaf('seal'),
+};
+async function project(t, sources) {
+  const root = await mkdtemp(join(tmpdir(), 'denest-map-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const write = async (path, text) => { await mkdir(dirname(join(root, path)), { recursive: true }); await writeFile(join(root, path), text); };
+  for (const [path, text] of Object.entries(sources)) await write(path, text);
+  const store = openStore(root);
+  return { root, store, write, docs: () => store.read().docs };
+}
+const steps = graph => graph.layers.logic.nodes.filter(n => !n.portal && !['input', 'result', 'store'].includes(n.kind));
+const step = (graph, label) => steps(graph).find(n => n.label === label);
+// What the canvas's Send does: a new version, an event with the brief, and the status.
+function send(p, id, edit) {
+  const base = `pipelines/${id}/`, before = currentGraph(p.docs(), id), model = createModel(before);
+  edit(model);
+  const version = 'v' + (Number(before.id.slice(1)) + 1), graph = { ...structuredClone(model.getState().graph), id: version, parent: before.id, author: 'user' };
+  p.store.commit([{ op: 'set', path: base + 'graphs/' + version, data: graph }]);
+  p.store.commit([{ op: 'set', path: base + 'events/ask' + version, data: { type: 'send', version, brief: buildBrief(before, graph), pipelineId: id, at: Date.now(), handled: false } }]);
+  p.store.commit([{ op: 'update', path: base + 'meta/main', data: { currentVersion: version, status: 'claude_working' } }]);
+  return 'ask' + version;
+}
+
+test('a map is drawn, its blocks open from the code, and a leaf says there is nothing to open', async t => {
+  const p = await project(t, shop), { id } = await createMap(p, 'checkout');
+  let graph = currentGraph(p.docs(), id);
+  assert.ok(validateGraph(graph).ok);
+  assert.deepEqual(steps(graph).map(n => n.label), ['check', 'pack', 'send']);
+  assert.match(mapText(graph, 'root'), /pack .*@ src\/steps\.mjs:\d+ \| in: checked ← check \| out: parcel → send/);
+  await assert.rejects(openInside(p, id, step(graph, 'check').id), /no steps to open/);
+  const shallow = structuredClone(graph), pack = findNode(shallow, step(graph, 'pack').id);
+  delete shallow.subgraphs[pack.child]; delete pack.child;
+  for (const node of shallow.nodes) if (node.child && !shallow.subgraphs[node.child]) delete node.child;
+  for (const layer of Object.values(shallow.layers)) for (const node of layer.nodes) if (node.child && !shallow.subgraphs[node.child]) delete node.child;
+  p.store.commit([{ op: 'create', path: `pipelines/${id}/graphs/v9`, data: { ...shallow, id: 'v9' } }, { op: 'update', path: `pipelines/${id}/meta/main`, data: { currentVersion: 'v9' } }]);
+  await openInside(p, id, pack.id);
+  graph = currentGraph(p.docs(), id);
+  assert.equal(graph.id, 'v10');
+  assert.deepEqual(graph.subgraphs['sub:' + pack.id].layers.logic.nodes.filter(n => n.kind === 'step' || !n.kind).map(n => n.label).sort(), ['seal', 'weigh']);
+});
+
+test('the loop: a sketch is sent, the agent reads it, the code changes, and the map is drawn again with the edits kept', async t => {
+  const p = await project(t, shop), { id } = await createMap(p, 'checkout'), graph = currentGraph(p.docs(), id);
+  const from = step(graph, 'check').id, to = step(graph, 'pack').id, seal = step(graph, 'send').id;
+  const request = send(p, id, model => {
+    const made = model.dispatch({ type: 'addLayerNode', layer: 'logic', label: 'Add a gift card', x: 300, y: 300 });
+    const added = model.getState().graph.layers.logic.nodes.find(n => n.by === 'user').id;
+    assert.ok(!made?.error);
+    model.dispatch({ type: 'addLayerEdge', layer: 'logic', from, to: added });
+    model.dispatch({ type: 'updateLayerNode', layer: 'logic', id: seal, patch: { label: 'Ship it' } });
+    model.dispatch({ type: 'addBlockNote', nodeId: to, text: 'Use less paper' });
+  });
+  assert.equal(p.docs()[`pipelines/${id}/meta/main`].status, 'claude_working');
+  const [waiting] = pendingRequests(p.docs()), text = requestText(waiting, p.docs());
+  assert.equal(waiting.id, request);
+  assert.match(text, /add a step "Add a gift card" taking .* from check/); assert.match(text, /note on pack: Use less paper/); assert.match(text, /check \[n\d+\] → src\/steps\.mjs:2/); assert.ok(!text.includes('undefined'), text);
+
+  // The hook tells the agent; it is silent where there is no map or nothing waits.
+  const hook = cwd => spawnSync(process.execPath, [join(home, 'hooks', 'requests.mjs')], { input: JSON.stringify({ cwd }), encoding: 'utf8' });
+  assert.equal(hook(p.root).stdout, '', 'not marked as a DeNest project');
+  await writeFile(join(p.root, '.denest', 'local.json'), '{"format":1}');
+  assert.match(JSON.parse(hook(join(p.root, 'src')).stdout).hookSpecificOutput.additionalContext, /Add a gift card/);
+
+  await p.write('src/shop.mjs', shop['src/shop.mjs'].replace('check, pack', 'check, gift, pack').replace('pack(checked)', 'pack(gift(checked))'));
+  await p.write('src/steps.mjs', shop['src/steps.mjs'] + leaf('gift'));
+  const done = await finishRequest(p, request, 'Added the gift card.');
+  assert.ok(done.redrawn && done.changed);
+  const next = currentGraph(p.docs(), id), meta = p.docs()[`pipelines/${id}/meta/main`];
+  assert.deepEqual(steps(next).map(n => n.label).sort(), ['Ship it', 'check', 'gift', 'pack'].sort(), 'the sketch became code; the name given stays');
+  assert.equal(step(next, 'pack').blockNotes[0].text, 'Use less paper');
+  assert.deepEqual([meta.status, meta.statusText], ['waiting_user', 'Added the gift card.']);
+  assert.equal(hook(p.root).stdout, '');
+  await assert.rejects(finishRequest(p, request), /no open request/);
+});
+
+test('edits that only touch the map wait for nobody; a step marked to remove that is still in the code is said', async t => {
+  const p = await project(t, shop), { id } = await createMap(p, 'checkout'), graph = currentGraph(p.docs(), id);
+  send(p, id, model => model.dispatch({ type: 'updateLayerNode', layer: 'logic', id: step(graph, 'send').id, patch: { label: 'Ship it' } }));
+  assert.equal(p.docs()[`pipelines/${id}/meta/main`].status, 'waiting_user');
+  assert.deepEqual(pendingRequests(p.docs()), []);
+  const request = send(p, id, model => model.dispatch({ type: 'deleteLayerItems', layer: 'logic', ids: [step(graph, 'pack').id] }));
+  assert.match(requestText(pendingRequests(p.docs())[0], p.docs()), /remove the step pack/);
+  assert.deepEqual((await finishRequest(p, request)).stillThere, ['pack']);
+});
+
+test('plain names from the agent stay on every map and redraw', async t => {
+  const p = await project(t, shop), { id } = await createMap(p, 'checkout'), graph = currentGraph(p.docs(), id);
+  await nameBlocks(p, id, [{ block: step(graph, 'pack').id, label: 'Pack the order' }]);
+  assert.ok(step(currentGraph(p.docs(), id), 'Pack the order').ref.startsWith('src/steps.mjs:'));
+  const second = await createMap(p, 'checkout');
+  assert.ok(step(currentGraph(p.docs(), second.id), 'Pack the order'));
+  await assert.rejects(nameBlocks(p, id, [{ block: graph.layers.logic.nodes.find(n => n.kind === 'input').id, label: 'x' }]), /does not stand for a function/);
+});
+
+test('a class named in the request starts at the method that runs it', async t => {
+  const p = await project(t, { 'a.mjs': `export class RenderPipeline {\n  build() { return load(1); }\n  forward(x) { return draw(x); }\n  measure(x) { return draw(x); }\n}\nexport class RenderPreviewPipeline {\n  render(x) { draw(x); load(x); trim(x); fold(x); return draw(load(x)); }\n}\n${['draw', 'load', 'trim', 'fold'].map(leaf).join('')}` });
+  const { graph } = await readProject(p.root), start = intent => chooseEntry(graph, intent).qname;
+  assert.equal(start('RenderPipeline'), 'RenderPipeline.forward');
+  assert.equal(start('how RenderPipeline renders'), 'RenderPipeline.forward');
+  assert.equal(start('RenderPipeline measure'), 'RenderPipeline.measure');
+});
+
+test('a code reference written from a folder above or below the project is found', async t => {
+  const p = await project(t, shop), { graph } = await readProject(p.root), pack = { unit: 'src/steps.mjs::pack' };
+  const line = shop['src/steps.mjs'].split('\n').findIndex(text => text.includes('function pack')) + 2;
+  for (const ref of [`src/steps.mjs:${line}`, `repo/src/steps.mjs:${line}`, `steps.mjs:${line}`, `./src/steps.mjs:${line}`, `src\\steps.mjs:${line}`]) assert.deepEqual(locate(graph, { ref }), pack, ref);
+  assert.deepEqual(locate(graph, { label: 'pack' }), pack);
+  assert.equal(locate(graph, { ref: 'other/nothing.py:3' }), null);
+});
+
+test('a folder without code says so', async t => {
+  const p = await project(t, { 'notes.txt': 'x' });
+  await assert.rejects(drawMap(p.root, 'anything'), /No code was found/);
+});
+
+const python = [['py', '-3'], ['python3'], ['python']].some(([cmd, ...args]) => spawnSync(cmd, [...args, '--version']).status === 0);
+const models = {
+  'app/heads.py': `class Fast:\n    def forward(self, x):\n        y = prepare(x)\n        return finish(y)\n\nclass Slow:\n    def forward(self, x):\n        y = prepare(x)\n        return finish(y)\n\ndef prepare(x):\n    a = x\n    a = a + 1\n    a = a * 2\n    return a\n\ndef finish(x):\n    b = x\n    b = b + 1\n    b = b * 2\n    return b\n\ndef choose(x, n):\n    c = prepare(x)\n    return finish(c)\n`,
+  'app/plugins.py': `import importlib\n\ndef load(spec):\n    return getattr(importlib.import_module(spec.module), spec.name)\n`,
+  'app/settings.py': `from app.heads import Fast, Slow, choose\n\nDEFAULTS = {\n    "fast": Fast,\n    "slow": Slow,\n    "query": choose,\n}\nSECRET = "CODEMARK"\n`,
+  'app/model.py': `from app.plugins import load\n\nclass Model:\n    def __init__(self, cfg):\n        self.heads = load(cfg.heads)\n        self.query_selection = load(cfg.query)\n\n    def forward(self, x, n):\n        picked = self.query_selection(x, n)\n        out = []\n        for name, head in self.heads.items():\n            if name == "fast":\n                out.append(head(picked))\n            else:\n                out.append(head.forward(x))\n        return out\n`,
+};
+test('corrections: checked in the code, kept for later maps, refused when nothing like it exists, and forgotten', { skip: !python && 'Python 3 is not installed' }, async t => {
+  const p = await project(t, models), { id } = await createMap(p, 'Model.forward'), now = () => steps(currentGraph(p.docs(), id));
+  assert.deepEqual(now().map(n => n.label), ['self.query_selection', 'head', 'head.forward']);
+  const block = now()[0].id, version = currentGraph(p.docs(), id).id;
+  for (const [args, message] of [[{ runs: [{ code: 'Imaginary' }] }, /no class or function named Imaginary/], [{ runs: [{ code: 'choose' }], evidence: ['app/nothing.py:3'] }, /cannot read app\/nothing\.py/],
+    [{ runs: [{ code: 'choose' }], evidence: ['../outside.py:3'] }, /cannot read/], [{ runs: [{ code: 'choose' }], evidence: ['app/settings.py:900'] }, /has only/], [{ runs: [{ code: 'Model.forward' }] }, /the function the call is in/]])
+    await assert.rejects(correct(p, { map: id, block, ...args }), message);
+  assert.equal(currentGraph(p.docs(), id).id, version, 'a refused correction changes nothing');
+  const weak = await correct(p, { map: id, block, runs: [{ code: 'choose' }], evidence: ['app/settings.py:1', 'app/heads.py:23'] });
+  assert.deepEqual([weak.checked, weak.unconfirmed], [false, ['choose']], 'an import and the definition prove nothing');
+  const told = await correct(p, { map: id, block: now()[0].id, runs: [{ code: 'choose' }], evidence: ['app/settings.py:6'] });
+  assert.ok(told.checked && told.changed);
+  assert.deepEqual([now()[0].label, now()[0].ref, !!now()[0].child], ['choose', 'app/heads.py:23', true]);
+  await correct(p, { map: id, inside: 'Model.forward', call: 'self.heads', runs: [{ code: 'Fast', key: 'fast' }, { code: 'app/heads.py:6', key: 'slow' }], by: 'cfg.heads', evidence: ['app/settings.py:3-7'], said: 'there are two heads' });
+  assert.deepEqual(now().map(n => n.label), ['choose', 'Fast (fast)', 'Slow (slow)']);
+  assert.equal(now()[1].told.from, 'developer');
+  assert.equal(steps((await createMap(p, 'Model.forward')).graph)[1].label, 'Fast (fast)', 'a new map knows it too');
+  const kept = await readFile(join(p.root, '.denest', 'corrections.json'), 'utf8');
+  assert.ok(!kept.includes('CODEMARK') && !kept.includes('DEFAULTS'), 'names only, never the lines');
+  const list = await listCorrections(p.root);
+  assert.equal(list.length, 2, 'the newest replaces the one before it for the same call');
+  await forgetCorrection(p, id, list.find(item => /query_selection/.test(item.text)).id);
+  assert.equal(now()[0].label, 'self.query_selection');
+  await p.write('app/heads.py', models['app/heads.py'].replaceAll('class Slow', 'class Other'));
+  assert.ok((await listCorrections(p.root))[0].stale);
+});
+
+test('commands: map starts the local server, read and requests work without it, old DeNest files are left alone', { timeout: 60000 }, async t => {
+  const p = await project(t, shop), run = (...args) => spawnSync(process.execPath, [join(home, 'bin', 'denest.mjs'), ...args, '--root', p.root], { encoding: 'utf8' });
+  await writeFile(join(p.root, '.denest', 'workspace.json'), '{"id":"old"}');
+  const made = run('map', 'checkout');
+  try {
+    assert.equal(made.status, 0, made.stderr);
+    const link = /http:\/\/127\.0\.0\.1:\d+\/\?map=\w+#[0-9a-f]{64}/.exec(made.stdout)[0];
+    assert.match(await (await fetch(link)).text(), /<title>DeNest<\/title>/);
+  } finally { assert.match(run('stop').stdout, /Stopped/); }
+  assert.match(run('read').stdout, /pack/); assert.match(run('requests').stdout, /Nothing is waiting/);
+  assert.match(run('read', 'nothing').stderr, /There is no map "nothing"/); assert.equal(run('fly').status, 1);
+  assert.equal(await readFile(join(p.root, '.denest', 'workspace.json'), 'utf8'), '{"id":"old"}');
+  assert.equal(Object.keys(readStore(p.root).docs).length, 3);
+});

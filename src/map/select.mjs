@@ -35,6 +35,9 @@ export function helpers(graph) {
 }
 
 const genericWords = new Set('forward run main call init get process execute start handle apply model step pipeline inference sample'.split(' '));
+// Words written like code (SanaPipeline, vae_decode, mapCode), and the methods that run a class.
+const codeName = token => /[_$]|[a-z][A-Z]|^[A-Z][a-z]+[A-Z]/.test(token);
+const mainMethods = ['forward', '__call__', 'run', 'call', 'main', 'execute', 'start', 'handle', 'generate'];
 // The function a request names outright: path:line, or Class.method, the first one mentioned. Other names in the
 // request describe the flow; they do not move its start.
 function namedEntry(graph, intent) {
@@ -48,6 +51,14 @@ function namedEntry(graph, intent) {
   for (const [token] of intent.matchAll(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+/g)) {
     const name = token.toLowerCase(), found = units.filter(unit => unit.qname.toLowerCase() === name || unit.qname.toLowerCase().endsWith('.' + name));
     if (found.length) return found;
+  }
+  // A class named without a method: the method the request also names, else the one that runs the class. Only when the
+  // request names no function itself.
+  const tokens = (intent.match(/[A-Za-z_$][\w$]*/g) ?? []), code = tokens.filter(codeName);
+  if (code.some(token => units.some(unit => unit.name === token))) return null;
+  for (const token of code) {
+    const methods = units.filter(unit => unit.qname.split('.').at(-2) === token);
+    for (const name of [...tokens, ...mainMethods]) { const found = methods.filter(unit => unit.name === name); if (found.length) return found; }
   }
   return null;
 }

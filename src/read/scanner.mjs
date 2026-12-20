@@ -2,7 +2,7 @@ import { readdir,readFile,lstat,realpath } from 'node:fs/promises';
 import { resolve,relative,sep,basename } from 'node:path';
 import { safeRelativePath } from './schema.mjs';
 
-const excludedDirectories=new Set(['.git','.denest','.pipeline','.tools','node_modules','dist','releases','.aws','.ssh','.codex','.agents','.venv','venv','__pycache__','test-results','playwright-report']);
+const excludedDirectories=new Set(['.git','.denest','graphify-out','.pipeline','.tools','node_modules','dist','releases','.aws','.ssh','.codex','.agents','.venv','venv','__pycache__','test-results','playwright-report']);
 const excludedFile=name=>/^\.env(?:\.|$)/i.test(name)||/^(?:credentials|secrets?|service[-_]account)(?:\.|[-_])/i.test(name)||['.npmrc','.pypirc','.netrc','.git-credentials'].includes(name)||/\.(?:pem|key|p12|pfx|sqlite(?:-wal|-shm)?|lock|log)$/i.test(name)||name==='package-lock.json'||name==='session.json'||name==='store.json'||name==='config.local.json';
 export async function boundedRead(root,path,{maxBytes=1000000}={}) {
   if(!safeRelativePath(path))throw Error('Unsafe local path');

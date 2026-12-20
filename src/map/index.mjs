@@ -1,0 +1,88 @@
+// Engine entry: reads the project on this computer and turns a request into a map. Nothing here writes a map or talks
+// to the network; src/map/project.mjs keeps maps, src/read reads code.
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { extractFacts } from '../read/facts.mjs';
+import { buildGraph } from './resolve.mjs';
+import { chooseEntry, flowMap, overviewMap, fileMap, defaultLabel } from './select.mjs';
+import { layoutLogic } from './layout.mjs';
+
+const fail = (message, status = 422) => { throw Object.assign(Error(message), { status }); };
+export const dataFolder = root => join(root, '.denest');
+export const correctionsFile = root => join(dataFolder(root), 'corrections.json');
+
+export async function readCorrections(root) {
+  let text;
+  try { text = await readFile(correctionsFile(root), 'utf8'); } catch { return []; }
+  try { return JSON.parse(text).items ?? []; } catch { throw Error('.denest/corrections.json is not valid JSON. Fix or remove it, then try again'); }
+}
+
+// The project's functions and what calls what. Reading reuses unchanged files; linking is kept until something changes.
+const linked = new Map();
+export async function readProject(root) {
+  const [{ facts, problems }, told] = await Promise.all([extractFacts(root, { cacheFile: join(dataFolder(root), 'cache', 'facts.gz') }), readCorrections(root)]);
+  const version = createHash('sha256').update(JSON.stringify([[...facts].map(([path, file]) => [path, file.hash]), told])).digest('hex').slice(0, 32);
+  if (linked.get(root)?.version !== version) linked.set(root, { version, graph: buildGraph(facts, told) });
+  return { graph: linked.get(root).graph, version, problems };
+}
+
+// One line on what a map could not see: calls it could not follow and files it does not read.
+export function gapText(gaps, problems) {
+  const parts = [];
+  if (gaps?.unresolved) parts.push(`${gaps.unresolved} call${gaps.unresolved > 1 ? 's' : ''} it could not follow (${gaps.examples.join(', ')}).`);
+  parts.push(...(problems?.notes ?? []));
+  if (parts.length && gaps?.libraries?.length) parts.push(`It hands work to these libraries: ${gaps.libraries.join(', ')}.`);
+  return parts.join(' ');
+}
+
+// A flow from the function the intent names best, or an overview when there is no intent. from: a redraw starts where
+// the map started, however its request was worded.
+export async function map(root, intent = '', { from = null } = {}) {
+  const { graph, version, problems } = await readProject(root);
+  if (!graph.units.size) fail(problems.notes.join(' ') || 'There is no code here that DeNest can read');
+  if (!intent.trim() && !from) {
+    const result = overviewMap(graph);
+    result.graph.engine = { mode: 'overview', entry: null, intent: '', factsVersion: version };
+    return { graph: result.graph, mode: 'overview', notSeen: problems.notes.join(' '), alternatives: [], summary: `Overview of ${result.units} functions in ${result.graph.nodes.length} areas.` };
+  }
+  const start = from && graph.units.get(from), entry = start || chooseEntry(graph, intent || String(from).split('::').at(-1));
+  if (!entry) fail('No function matches this request. Name a function, file, route or tool');
+  const result = flowMap(graph, entry.id, { intent }), notSeen = gapText(result.gaps, problems);
+  if (notSeen) result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], text: 'What DeNest could not see in this flow: ' + notSeen });
+  await layoutLogic(result.graph);
+  result.graph.engine = { mode: 'flow', entry: entry.id, intent: intent.slice(0, 500), factsVersion: version };
+  return { graph: result.graph, mode: 'flow', entry: entry.id, notSeen,
+    alternatives: start ? [] : (entry.alternatives ?? []).map(unit => `${unit.qname} (${unit.path}:${unit.start})`),
+    summary: `Flow from ${defaultLabel(entry)} (${result.units} functions reached).${from && !start ? ` It starts here because ${String(from).split('::').at(-1)} is no longer in the code.` : ''}` };
+}
+
+// The inside of a box: a deeper flow from a function, or the functions of a file. Null when the code is gone.
+export async function expand(root, source, { startNode = 0, startEdge = 0 } = {}) {
+  const { graph } = await readProject(root), options = { startNode, startEdge };
+  const result = source?.unit && graph.units.has(source.unit) ? flowMap(graph, source.unit, { depth: 1, ...options }) : source?.file ? fileMap(graph, source.file, options) : null;
+  if (!result?.graph.nodes.length) return null;
+  await layoutLogic(result.graph);
+  return result.graph;
+}
+
+// The code behind a block the engine did not make: its code reference (path:line or path), else a function whose name
+// matches the label exactly and uniquely. Null when nothing matches; it never guesses beyond that.
+export function locate(graph, { ref, label }) {
+  const units = [...graph.units.values()];
+  const [, path, line] = /^([^:]+?)(?::(\d+))?(?:-\d+)?$/.exec(String(ref ?? '').trim()) ?? [];
+  if (path) {
+    // Written from the project folder, or from a folder above or below it: the one file whose path ends the same way.
+    const clean = path.replaceAll('\\', '/').replace(/^(?:\.?\/)+/, ''), paths = new Set(units.map(unit => unit.path));
+    const alike = paths.has(clean) ? [clean] : [...paths].filter(item => item.endsWith('/' + clean) || clean.endsWith('/' + item));
+    const longest = Math.max(0, ...alike.map(item => item.length)), file = alike.length === 1 ? alike[0] : clean.length > longest ? alike.find(item => item.length === longest) : null;
+    const inFile = units.filter(unit => unit.path === file && unit.kind !== 'class');
+    const at = line && inFile.filter(unit => unit.start <= Number(line) && unit.end >= Number(line)).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
+    if (at) return { unit: at.id };
+    if (inFile.length) return { file };
+  }
+  const name = String(label ?? '').trim(), named = name ? units.filter(unit => unit.qname === name || unit.name === name) : [];
+  return named.length === 1 ? { unit: named[0].id } : null;
+}
+
+export { refresh } from './project.mjs';

@@ -84,7 +84,8 @@ export function createProjectSync({ claude, model, onChange = () => {}, storage 
         project.groups=doc.data()?.groups ?? []; project.parents=doc.data()?.parents ?? {};
         project.selection=project.selection.filter(id=>items().some(item=>item.id===id)); notify();
       });
-      const saved=storage.get('vpc-active-pipeline');
+      // A link from "denest map" names its map; otherwise the one opened last.
+      const saved=new URLSearchParams(globalThis.location?.search ?? '').get('map') ?? storage.get('vpc-active-pipeline');
       await activate(available().find(p=>p.id===saved)?.id ?? available()[0]?.id ?? 'main');
     },
     selectProjectItems(ids) { if(busy)return; project.selection=[...new Set(ids)].filter(id=>items().some(item=>item.id===id)); notify(); },
@@ -150,9 +151,8 @@ export function createProjectSync({ claude, model, onChange = () => {}, storage 
     nextVersionId:()=>inner.nextVersionId(),
     refreshPingMode:()=>inner.refreshPingMode(),
   };
-  for (const name of ['send','requestPlan','requestSubgraph','approve','postChat','revert','exportFile','applyProposal','replyThread','setStartBeforeApproval','askAbout','forgetFact']) api[name]=(...args)=>{
+  for (const name of ['send','requestPlan','requestSubgraph','approve','postChat','revert','exportFile','askAbout','forgetFact']) api[name]=(...args)=>{
     if(busy || !inner) return null;
-    // Invoke immediately: Claude room notifications require the click gesture.
     const result=inner[name](...args);
     if (!result?.then) return result;
     busy=project.busy=true; notify();

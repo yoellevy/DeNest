@@ -1,5 +1,5 @@
-import { ROOT, getLevel, levelPath, levelKeys, diffGraphs, danglingPointers, findItem, buildBrief } from './graph.js';
-import { NODE_W, NODE_H, NOTE_W, nodeWidth, nodeHeight, noteWidth, wrapText, noteHeight, hasGraphChanges, normalizeGraph } from './model.js';
+import { ROOT, getLevel, levelPath, levelKeys, diffGraphs, danglingPointers, findItem } from './graph.js';
+import { NODE_W, NODE_H, NOTE_W, nodeWidth, nodeHeight, noteWidth, wrapText, noteHeight, hasGraphChanges } from './model.js';
 import { mountCanvasWorkspace } from './workspace.js';
 import { mountTouchGestures } from './touch.js';
 import { searchItems, searchCanvas } from './search.js';
@@ -36,11 +36,11 @@ const icon = name => `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" strok
 const NODE_KINDS = ['step', 'source', 'model', 'decision', 'store', 'sink'];
 const STATUS_TEXT = {
   waiting_user: 'Your turn — edit the canvas, then Send',
-  claude_working: 'Claude is working…',
-  approved: 'Approved — confirm in your Claude chat',
-  executing: 'Claude is executing the plan…',
+  claude_working: 'Sent. Your agent picks it up with your next message to it',
   done: 'Done',
 };
+
+const AUTHORS = { user: 'you', claude: 'your agent', denest: 'DeNest' };
 
 // SVG rules live here (not in canvas.css) so PNG export can embed them with resolved colors.
 const SVG_CSS = `
@@ -72,8 +72,6 @@ const SVG_CSS = `
 .diff-removed rect { fill: none; stroke: var(--removed); stroke-dasharray: 6 4; }
 .diff-removed text { fill: var(--removed); font: 13px system-ui, sans-serif; }
 .diff-removed path { fill: none; stroke: var(--removed); stroke-width: 2; stroke-dasharray: 6 4; }
-.proposal-controls { position: absolute; z-index: 7; top: 44px; left: 12px; max-width: calc(100% - 24px); padding: .4rem .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.proposal-controls[hidden] { display: none; }
 .status-in_progress .body { stroke: var(--changed); stroke-width: 3; }
 .status-done .body { stroke: var(--added); stroke-width: 3; }
 .node.linked .body { fill: var(--group); stroke-dasharray: 6 4; }
@@ -102,14 +100,6 @@ const SVG_CSS = `
 .logic-frame.frame-plain > rect, .logic-frame.frame-user > rect { fill: none; stroke: var(--line); stroke-dasharray: none; }
 .logic-frame .badge .fold { fill: var(--muted); cursor: pointer; }
 .logic-frame.removed > rect { fill: none; opacity: .35; stroke-dasharray: 2 6; } .logic-frame.removed .badge { opacity: .5; } .logic-frame.removed .badge .fold { display: none; }
-.review-thread { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
-.review-thread .status { font-size: 11px; padding: 1px 8px; border-radius: 9px; border: 1px solid var(--line); margin-right: 6px; }
-.review-thread .status.s-done { color: #2d8a67; border-color: #2d8a67; } .review-thread .status.s-not_done, .review-thread .status.s-not_possible { color: #bd4f62; border-color: #bd4f62; }
-.review-thread .status.s-question, .review-thread .status.s-bigger_change { color: #b98927; border-color: #b98927; } .review-thread .status.s-will_do, .review-thread .status.s-agreed { color: var(--accent); border-color: var(--accent); }
-.review-thread .msg { font-size: 12px; margin: 4px 0; } .review-thread .msg b { font-weight: 600; }
-.review-thread textarea { width: 100%; box-sizing: border-box; } .review-thread .row { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
-.review-setting { display: block; margin: 10px 0; font-size: 12px; } .review-title { margin-top: 14px; }
-.logic-node .thread-mark rect, .logic-frame .thread-mark rect { fill: var(--panel); stroke: var(--accent); } .logic-node .thread-mark text, .logic-frame .thread-mark text { font: 11px system-ui, sans-serif; fill: var(--accent); }
 .logic-node.kind-folded .body { stroke: color-mix(in srgb, var(--accent) 55%, var(--line)); stroke-width: 1.5; stroke-dasharray: 6 3; }
 .logic-node.kind-folded .stack { fill: var(--panel); stroke: var(--line); }
 .logic-frame .badge rect, .logic-node .chip rect, .logic-node .when rect, .logic-node .tag rect, .logic-edge .pill rect { fill: var(--panel); stroke: var(--line); }
@@ -182,7 +172,7 @@ const SVG_CSS = `
 `;
 
 const SHELL = `
-<header class="topbar"><a class="denest-brand denest-brand--app" href="/app" aria-label="DeNest home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false"><defs><mask id="canvas-0" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M85 26 C115 30 115 46 89 60 C75 68 56 75 38 78" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M13 43 C7 64 34 81 62 85" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-1" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M13 43 C7 64 34 81 62 85" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-2" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-3" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-4" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/></mask></defs><path d="M43 26 C13 30 13 46 39 57 C47 61 54 63 61 65" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-0)"/><path d="M85 26 C115 30 115 46 89 60 C75 68 56 75 38 78" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-1)"/><path d="M13 43 C7 64 34 81 62 85" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-2)"/><path d="M115 43 C121 66 85 88 47 92" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-3)"/><path d="M18 77 C32 111 96 111 110 77" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-4)"/></svg><span>DeNest</span></a>
+<header class="topbar"><span class="denest-brand denest-brand--app"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false"><defs><mask id="canvas-0" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M85 26 C115 30 115 46 89 60 C75 68 56 75 38 78" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M13 43 C7 64 34 81 62 85" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-1" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M13 43 C7 64 34 81 62 85" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-2" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M115 43 C121 66 85 88 47 92" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-3" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/><path d="M18 77 C32 111 96 111 110 77" fill="none" stroke="black" stroke-width="13" stroke-linecap="round"/></mask><mask id="canvas-4" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="white"/></mask></defs><path d="M43 26 C13 30 13 46 39 57 C47 61 54 63 61 65" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-0)"/><path d="M85 26 C115 30 115 46 89 60 C75 68 56 75 38 78" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-1)"/><path d="M13 43 C7 64 34 81 62 85" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-2)"/><path d="M115 43 C121 66 85 88 47 92" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-3)"/><path d="M18 77 C32 111 96 111 110 77" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" mask="url(#canvas-4)"/></svg><span>DeNest</span></span>
   <div class="toolbar-group" aria-label="History">
   <select id="version" data-testid="version-select" aria-label="Version"></select>
   <button id="revert" data-testid="revert">Revert to this</button>
@@ -221,11 +211,6 @@ const SHELL = `
     <div id="crumbs" data-testid="crumbs"></div>
     </div>
   <div class="stage" id="stage">
-  <div id="proposal-controls" class="proposal-controls" hidden>
-    <button id="preview-proposal">Preview proposed graph</button>
-    <button id="apply-proposal" class="primary" hidden>Apply proposal</button>
-    <span id="proposal-summary"></span>
-  </div>
     <svg id="canvas" data-testid="canvas" tabindex="0" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
@@ -266,7 +251,6 @@ const SHELL = `
     <h3 class="scope-title">Pipeline</h3>
     <div class="tabs" role="tablist" aria-label="Pipeline views">
       <button data-tab="chat" data-testid="tab-chat">Chat</button>
-      <button data-tab="plan" data-testid="tab-plan">Plan</button>
       <button data-tab="notes" data-testid="tab-notes">Canvas notes</button>
       <button data-tab="manage" data-testid="tab-manage">Manage</button>
     </div>
@@ -274,17 +258,9 @@ const SHELL = `
       <section data-pane="chat">
         <div id="chat-log" data-testid="chat-log"></div>
         <form id="chat-form">
-          <textarea id="chat-input" data-testid="chat-input" rows="2" placeholder="Message Claude…"></textarea>
+          <textarea id="chat-input" data-testid="chat-input" rows="2" placeholder="Message your agent…"></textarea>
           <button data-testid="chat-send">Send</button>
         </form>
-      </section>
-      <section data-pane="plan" hidden>
-        <div id="plan-body" data-testid="plan-body"></div>
-        <button id="request-plan" data-testid="request-plan">Write plan for this version</button>
-        <button id="approve" data-testid="approve" class="primary">Approve plan</button>
-        <label class="review-setting"><input type="checkbox" id="start-before-approval"> Let the agent start on agreed items before I approve the whole plan</label>
-        <h4 class="review-title">Review</h4>
-        <div id="review-list" data-testid="review-list"></div>
       </section>
       <section data-pane="notes" hidden><ul id="notes-list" data-testid="notes-list"></ul></section>
       <section data-pane="manage" hidden>
@@ -308,7 +284,7 @@ const SHELL = `
         <button data-tab="sub" data-testid="tab-sub">Sub-pipeline</button>
       </div>
       <div class="scope-content">
-      <section data-pane="details" hidden><div id="details" data-testid="details"></div><div id="item-review" data-testid="item-review"></div></section>
+      <section data-pane="details" hidden><div id="details" data-testid="details"></div></section>
       <section data-pane="blocknotes" hidden><div id="block-notes" hidden></div></section>
       <section data-pane="sub" hidden><div id="sub" data-testid="sub"></div></section>
       </div>
@@ -317,39 +293,20 @@ const SHELL = `
   </aside>
 </main>`;
 
-function mdToHtml(md) {
-  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  let html = '';
-  let inList = false;
-  for (const line of String(md ?? '').split('\n')) {
-    const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
-    if (bullet) {
-      if (!inList) { html += '<ul>'; inList = true; }
-      html += `<li>${inline(bullet[1])}</li>`;
-      continue;
-    }
-    if (inList) { html += '</ul>'; inList = false; }
-    const h = /^(#{1,4})\s+(.*)$/.exec(line);
-    if (h) html += `<h${Math.min(4, h[1].length + 2)}>${inline(h[2])}</h${Math.min(4, h[1].length + 2)}>`;
-    else if (line.trim()) html += `<p>${inline(line)}</p>`;
-  }
-  return inList ? `${html}</ul>` : html;
-}
-
 export function mountApp(root, model, sync) {
   root.innerHTML = SHELL;
   const style = document.createElement('style');
   style.textContent = SVG_CSS;
   document.head.appendChild(style);
   const $ = (sel) => root.querySelector(sel);
-  const iconButtons = {'add-block':'block','add-note':'note',group:'group',ungroup:'ungroup','zoom-in':'plus','zoom-out':'minus',fit:'fit',tidy:'tidy','export-json':'download','export-png':'download',undo:'undo',redo:'redo',send:'send','new-pipeline':'plus','request-plan':'plan',approve:'plan'};
+  const iconButtons = {'add-block':'block','add-note':'note',group:'group',ungroup:'ungroup','zoom-in':'plus','zoom-out':'minus',fit:'fit',tidy:'tidy','export-json':'download','export-png':'download',undo:'undo',redo:'redo',send:'send','new-pipeline':'plus'};
   for (const [id,name] of Object.entries(iconButtons)) {
     const button=$('#'+id), label=button.textContent;
     button.title ||= label;
     button.setAttribute('aria-label',label);
     button.innerHTML=icon(name)+(button.closest('.tools')?'':`<span>${esc(label)}</span>`);
   }
-  for(const button of root.querySelectorAll('.tabs button')) button.insertAdjacentHTML('afterbegin',icon({chat:'chat',plan:'plan',notes:'note',manage:'settings',details:'settings',sub:'group'}[button.dataset.tab]));
+  for(const button of root.querySelectorAll('.tabs button')) button.insertAdjacentHTML('afterbegin',icon({chat:'chat',notes:'note',manage:'settings',details:'settings',sub:'group'}[button.dataset.tab]));
   const svg = $('#canvas');
   const world = $('#world');
   const viewport = $('#viewport');
@@ -357,7 +314,7 @@ export function mountApp(root, model, sync) {
   const editor = $('#editor');
   const expandedMessages = new Set();
   let workspace = null;
-  const ui = { tab: 'plan', compareWith: null, drag: null, flash: null, fitted: false, detailsKey: null, pick: null };
+  const ui = { tab: 'manage', compareWith: null, drag: null, flash: null, fitted: false, detailsKey: null, pick: null };
   let lastPipeline = null;
   $('#toggle-pipelines').onclick = () => {
     const collapsed = $('.pipelines').classList.toggle('collapsed');
@@ -632,9 +589,6 @@ export function mountApp(root, model, sync) {
   // Flow draws its own boxes: steps, either/or diamonds, closed phases, loop and "inside" frames, dashed when unsure.
   function renderFlow(layer, key, state) {
     const view = flowView(layer), sel = new Set(state.selection);
-    const planned = new Map();
-    const plan = sync.state.plans?.[sync.state.meta?.currentVersion];
-    (plan?.steps ?? []).forEach((step, i) => (step.implements ?? []).forEach(id => { const room = callsRoomOf(id); if (room) planned.set(room, i + 1); }));
     const notesOf = room => level().nodes.find(n => n.engine?.unit === room)?.blockNotes?.length ?? 0;
     let out = '';
     for (const g of [...view.frames].sort((a, b) => a.depth - b.depth)) {
@@ -655,12 +609,12 @@ export function mountApp(root, model, sync) {
       out += `<g class="edge flow-edge kind-${esc(e.kind ?? 'then')}${a.uncertain || b.uncertain ? ' cross' : ''}" data-testid="flow-edge-${esc(e.id)}"><path class="line" d="${path}" marker-end="url(#arrow)"/>${e.label && e.label !== 'starts' ? `<text x="${mx}" y="${ly}" text-anchor="middle">${esc(clip(e.label, 24))}</text>` : ''}</g>`;
     }
     for (const n of view.nodes) {
-      const w = nodeWidth(n), h = nodeHeight(n), notes = n.room ? notesOf(n.room) : 0, step = n.room && planned.get(n.room);
+      const w = nodeWidth(n), h = nodeHeight(n), notes = n.room ? notesOf(n.room) : 0;
       const shape = n.kind === 'decision' ? `<polygon class="body" points="${w / 2},0 ${w},${h / 2} ${w / 2},${h} 0,${h / 2}"/>`
         : n.kind === 'phase' ? `<rect class="body phase-back" x="6" y="-6" width="${w}" height="${h}" rx="10"/><rect class="body" width="${w}" height="${h}" rx="10"/>`
         : `<rect class="body" width="${w}" height="${h}" rx="10"/>`;
       const label = n.kind === 'phase' ? `▸ ${n.label}` : n.label;
-      out += `<g class="node flow-node kind-${esc(n.kind)}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${n.library ? ' library' : ''}${step ? ' plan-target' : ''}${ui.highlight === n.id ? ' highlight' : ''}" data-id="${esc(n.id)}" data-kind="node" data-flow="1"${n.room ? ` data-room="${esc(n.room)}"` : ''}${n.phase ? ` data-phase="${esc(n.id)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="flow-${esc(n.id)}" transform="translate(${n.x},${n.y})">${shape}<text class="label" x="${w / 2}" y="${h / 2 + (n.kind === 'phase' ? 0 : 5)}" text-anchor="middle">${esc(clip(label, n.kind === 'decision' ? 18 : 24))}</text>${n.kind === 'phase' ? `<text class="badge" x="${w / 2}" y="${h / 2 + 16}" text-anchor="middle">${n.steps} steps</text>` : ''}${n.child ? `<text class="badge" x="${w - 16}" y="16">⧉</text>` : n.expandable ? `<text class="badge" x="${w - 16}" y="16">▹</text>` : ''}${step ? `<g class="plan-step"><circle cx="${w}" cy="0" r="10"/><text x="${w}" y="4" text-anchor="middle">${step}</text></g>` : ''}${notes ? `<g class="note-count"><title>${notes} notes on this function</title><rect x="8" y="-9" width="32" height="18" rx="9"/><text x="24" y="4" text-anchor="middle">${notes}</text></g>` : ''}</g>`;
+      out += `<g class="node flow-node kind-${esc(n.kind)}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${n.library ? ' library' : ''}${ui.highlight === n.id ? ' highlight' : ''}" data-id="${esc(n.id)}" data-kind="node" data-flow="1"${n.room ? ` data-room="${esc(n.room)}"` : ''}${n.phase ? ` data-phase="${esc(n.id)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="flow-${esc(n.id)}" transform="translate(${n.x},${n.y})">${shape}<text class="label" x="${w / 2}" y="${h / 2 + (n.kind === 'phase' ? 0 : 5)}" text-anchor="middle">${esc(clip(label, n.kind === 'decision' ? 18 : 24))}</text>${n.kind === 'phase' ? `<text class="badge" x="${w / 2}" y="${h / 2 + 16}" text-anchor="middle">${n.steps} steps</text>` : ''}${n.child ? `<text class="badge" x="${w - 16}" y="16">⧉</text>` : n.expandable ? `<text class="badge" x="${w - 16}" y="16">▹</text>` : ''}${notes ? `<g class="note-count"><title>${notes} notes on this function</title><rect x="8" y="-9" width="32" height="18" rx="9"/><text x="24" y="4" text-anchor="middle">${notes}</text></g>` : ''}</g>`;
     }
     // Canvas notes for this level (such as what DeNest could not see) show in Flow too, above the steps.
     const top = Math.min(40, ...view.nodes.map(n => n.y)) - 20;
@@ -750,27 +704,14 @@ export function mountApp(root, model, sync) {
     component: unknownCall(n) ? 'object call · not known' : 'object call', store: 'stored on the object', folded: 'folded group · double-click to open' }[n.kind] ?? (unknownCall(n) ? 'step · not known' : n.uncertain ? 'step · not certain' : 'step'));
   // Ends of a level drawn as pills, with a caption saying what they are.
   const pillCaption = n => ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
-  // viewing: a proposal under review (nothing selectable); base: a version to compare with (new blocks marked).
-  function renderLogic(layer, key, state, { viewing = false, base = null } = {}) {
-    const placed = logicPlaced(layer), sel = new Set(viewing ? [] : state.selection), focus = !viewing && state.selection.length === 1 ? state.selection[0] : null;
+  // base: a version to compare with (new blocks marked).
+  function renderLogic(layer, key, state, { base = null } = {}) {
+    const placed = logicPlaced(layer), sel = new Set(state.selection), focus = state.selection.length === 1 ? state.selection[0] : null;
     // Compared with another version: blocks there are matched by the function they stand for, else by name.
     const baseLogic = base ? getLevel(base, key)?.layers?.logic : null;
     const keyOf = n => n.room ?? n.label;
     const isNew = n => baseLogic && !baseLogic.nodes.some(o => keyOf(o) === keyOf(n));
     const gone = baseLogic ? baseLogic.nodes.filter(o => !['input', 'portal'].includes(o.kind) && !layer.nodes.some(n => keyOf(n) === keyOf(o))) : [];
-    // The agent's plan and progress, shown on the Logic blocks they touch (directly, or through the same function).
-    const roomOfCalls = id => findItem(state.graph, key, 'node', id)?.engine?.unit;
-    const planned = new Map(), status = new Map(), progress = sync.state.meta?.progress ?? {};
-    (sync.state.plans?.[sync.state.meta?.currentVersion]?.steps ?? []).forEach((step, i) => (step.implements ?? []).forEach(id => {
-      if (layer.nodes.some(n => n.id === id)) planned.set(id, i + 1);
-      const room = roomOfCalls(id);
-      if (room) for (const n of layer.nodes) if (n.room === room) planned.set(n.id, i + 1);
-    }));
-    for (const [id, value] of Object.entries(progress)) {
-      const room = roomOfCalls(id);
-      if (layer.nodes.some(n => n.id === id)) status.set(id, value);
-      if (room) for (const n of layer.nodes) if (n.room === room) status.set(n.id, value);
-    }
     // Blocks being dragged follow the pointer; arrows touching a moved block are drawn again around it.
     const drag = ui.drag?.kind === 'logic-move' ? ui.drag : null;
     const nodes = placed.nodes.map(n => drag?.ids.has(n.id) ? { ...n, ...logicSize(n), x: n.x + drag.dx, y: n.y + drag.dy } : { ...n, ...logicSize(n) });
@@ -823,8 +764,8 @@ export function mountApp(root, model, sync) {
     for (const g of [...groups].filter(g => g.w).sort((a, b) => b.w * b.h - a.w * a.h)) {
       const [mark] = groupWord(g.kind), label = clip((g.label.startsWith(mark) ? '' : mark + ' ') + g.label, 40), bw = label.length * 6.6 + 40;
       const look = g.style ?? {}, frameStyle = [look.bg ? `fill:${esc(look.bg)};fill-opacity:.35` : '', look.border ? `stroke:${esc(look.border)}` : ''].filter(Boolean).join(';');
-      const changed = g.renamedFrom || g.kindFrom || g.descEdited || g.style, gThread = threadOn(g.id);
-      out += `<g class="group logic-frame frame-${esc(g.kind)}${g.by === 'user' ? ' by-user' : ''}${g.removed ? ' removed' : ''}${changed ? ' changed' : ''}${sel.has(g.id) ? ' selected' : ''}" data-id="${esc(g.id)}" data-kind="group" data-flow="1" data-logic="1" data-testid="frame-${esc(g.id)}"><title>${esc(g.desc || groupWord(g.kind)[1])}</title><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="16"${frameStyle ? ` style="${frameStyle}"` : ''}/><g class="badge"><rect x="${g.x + 14}" y="${g.y - 11}" width="${bw}" height="22" rx="11"/><text x="${g.x + 24}" y="${g.y + 4}">${esc(label)}</text><text class="fold" data-fold="${esc(g.id)}" x="${g.x + 14 + bw - 16}" y="${g.y + 4}"><title>Fold this group</title>−</text></g>${gThread ? `<g class="thread-mark"><title>Review: ${esc(threadStatusWord(gThread.status))}</title><rect x="${g.x + 14 + bw + 6}" y="${g.y - 11}" width="26" height="22" rx="11"/><text x="${g.x + 14 + bw + 19}" y="${g.y + 4}" text-anchor="middle">💬</text></g>` : ''}</g>`;
+      const changed = g.renamedFrom || g.kindFrom || g.descEdited || g.style;
+      out += `<g class="group logic-frame frame-${esc(g.kind)}${g.by === 'user' ? ' by-user' : ''}${g.removed ? ' removed' : ''}${changed ? ' changed' : ''}${sel.has(g.id) ? ' selected' : ''}" data-id="${esc(g.id)}" data-kind="group" data-flow="1" data-logic="1" data-testid="frame-${esc(g.id)}"><title>${esc(g.desc || groupWord(g.kind)[1])}</title><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="16"${frameStyle ? ` style="${frameStyle}"` : ''}/><g class="badge"><rect x="${g.x + 14}" y="${g.y - 11}" width="${bw}" height="22" rx="11"/><text x="${g.x + 24}" y="${g.y + 4}">${esc(label)}</text><text class="fold" data-fold="${esc(g.id)}" x="${g.x + 14 + bw - 16}" y="${g.y + 4}"><title>Fold this group</title>−</text></g></g>`;
     }
     // A selected group lights up the arrows of its blocks.
     const focusIds = new Set(focus ? [focus, ...(placed.groups.find(g => g.id === focus)?.members ?? [])] : []);
@@ -857,16 +798,14 @@ export function mountApp(root, model, sync) {
       const when = n.when && !pill && framedBy.get(n.id) !== n.when ? `<g class="when"><title>${esc(n.when)}</title><rect x="12" y="-9" width="${Math.min(w - 24, clip(n.when, 30).length * 5.8 + 16)}" height="17" rx="8.5"/><text x="20" y="3">${esc(clip(n.when, 30))}</text></g>` : '';
       const ports = (n.ins ?? []).map((_, i, list) => `<circle class="port" cx="0" cy="${h * (i + 1) / (list.length + 1)}" r="4"/>`).join('')
         + (n.outs ?? []).map((_, i, list) => `<circle class="port" cx="${w}" cy="${h * (i + 1) / (list.length + 1)}" r="4"/>`).join('');
-      // Marks: your sketch, marked to remove, new since the compared version, plan step, progress, notes on it.
+      // Marks: your sketch, marked to remove, new since the compared version, notes on it.
       const tag = n.removed ? 'to remove' : n.by === 'user' ? 'your sketch' : n.renamedFrom ? 'renamed' : '';
       const tagMark = tag && !pill ? `<g class="tag"><rect x="${w - 12 - (tag.length * 5.6 + 14)}" y="-9" width="${tag.length * 5.6 + 14}" height="17" rx="8.5"/><text x="${w - 12 - (tag.length * 5.6 + 14) + 7}" y="3">${tag}</text></g>` : '';
-      const step = planned.get(n.id), notes = n.blockNotes?.filter(x => x.status !== 'resolved').length ?? 0, state_ = status.get(n.id), thread = threadOn(n.id);
-      const threadMark = thread && !pill ? `<g class="thread-mark"><title>Review: ${esc(threadStatusWord(thread.status))}</title><rect x="${w - 30}" y="${h - 9}" width="26" height="18" rx="9"/><text x="${w - 17}" y="${h + 4}" text-anchor="middle">💬</text></g>` : '';
-      const stepMark = step ? `<g class="plan-step" aria-label="Plan step ${step}"><circle cx="${w}" cy="0" r="10"/><text x="${w}" y="4" text-anchor="middle">${step}</text></g>` : '';
+      const notes = n.blockNotes?.filter(x => x.status !== 'resolved').length ?? 0;
       const noteMark = notes ? `<g class="note-count"><title>${notes} notes on this block</title><rect x="${pill ? 8 : w - 46}" y="${h - 9}" width="32" height="18" rx="9"/><text x="${pill ? 24 : w - 30}" y="${h + 4}" text-anchor="middle">✎ ${notes}</text></g>` : '';
-      const handle = !viewing && sel.has(n.id) && !n.removed && !['result', 'error'].includes(n.kind) ? `<circle class="handle" data-handle="${esc(n.id)}" cx="${w + 14}" cy="${h / 2}" r="7"><title>Drag to another block to connect</title></circle>` : '';
-      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${step ? ' plan-target' : ''}${state_ ? ` status-${esc(state_)}` : ''}${isNew(n) ? ' diff-added' : ''}`;
-      out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${stack}${body}${title}${ports}${chip}${when}${tagMark}${stepMark}${noteMark}${threadMark}${handle}</g>`;
+      const handle = sel.has(n.id) && !n.removed && !['result', 'error'].includes(n.kind) ? `<circle class="handle" data-handle="${esc(n.id)}" cx="${w + 14}" cy="${h / 2}" r="7"><title>Drag to another block to connect</title></circle>` : '';
+      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}`;
+      out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${stack}${body}${title}${ports}${chip}${when}${tagMark}${noteMark}${handle}</g>`;
     }
     // Canvas notes: one added in Logic sits where it was put and moves like a block; others (such as what DeNest
     // could not see) are stacked above the blocks.
@@ -884,46 +823,6 @@ export function mountApp(root, model, sync) {
     world.setAttribute('transform', `translate(${state.view.panX},${state.view.panY}) scale(${state.view.zoom})`);
     viewport.innerHTML = out;
   }
-  // ---------- review threads: one per change asked for that needs code ----------
-  const THREAD_WORDS = { open: 'open', will_do: 'will do', question: 'question', not_possible: 'not possible', bigger_change: 'needs a bigger change', agreed: 'agreed', dropped: 'dropped', done: 'done', not_done: 'not done yet' };
-  const threadStatusWord = status => THREAD_WORDS[status] ?? status;
-  const threadOn = id => (sync.state.threads ?? []).filter(t => t.itemId === id && (t.level ?? 'root') === st().view.level && !['dropped'].includes(t.status)).at(-1) ?? null;
-  const threadDrafts = new Map();
-  function threadHtml(t) {
-    const who = m => m.by === 'user' ? (m.via === 'chat' ? 'You (in chat)' : 'You') : m.by === 'agent' ? 'Agent' : 'DeNest';
-    const closed = ['done', 'dropped'].includes(t.status);
-    return `<article class="review-thread" data-thread="${esc(t.id)}"><div><span class="status s-${esc(t.status)}">${esc(threadStatusWord(t.status))}</span><a data-thread-goto="${esc(t.id)}">${esc(t.change)}</a></div>
-      ${(t.messages ?? []).map(m => `<p class="msg"><b>${who(m)}:</b> ${esc(m.text)}</p>`).join('')}
-      ${sync.state.mode === 'live' ? `<textarea rows="2" data-thread-text="${esc(t.id)}" placeholder="Reply…">${esc(threadDrafts.get(t.id) ?? '')}</textarea>
-      <div class="row"><button data-thread-reply="${esc(t.id)}">Reply</button>${closed ? `<button data-thread-status="open" data-thread-id="${esc(t.id)}">Reopen</button>` : `<button data-thread-status="agreed" data-thread-id="${esc(t.id)}">Agree</button><button data-thread-status="dropped" data-thread-id="${esc(t.id)}">Drop</button>`}</div>` : ''}</article>`;
-  }
-  function renderReview() {
-    const threads = sync.state.threads ?? [];
-    const list = $('#review-list'), item = $('#item-review');
-    if (list && !list.contains(document.activeElement)) list.innerHTML = threads.length ? [...threads].reverse().map(threadHtml).join('') : '<p class="muted">No review threads yet. When you Send a change that needs code, each one gets a thread here.</p>';
-    const id = st().selection.length === 1 ? st().selection[0] : null, mine = id ? threads.filter(t => t.itemId === id && (t.level ?? 'root') === st().view.level) : [];
-    if (item && !item.contains(document.activeElement)) item.innerHTML = mine.length ? '<h4>Review</h4>' + mine.map(threadHtml).join('') : '';
-    const box = $('#start-before-approval');
-    if (box) { box.checked = !!sync.state.meta?.startBeforeApproval; box.disabled = sync.state.mode !== 'live'; }
-  }
-  for (const where of ['#review-list', '#item-review']) {
-    $(where).addEventListener('input', e => { const id = e.target.dataset?.threadText; if (id) threadDrafts.set(id, e.target.value); });
-    $(where).addEventListener('click', e => {
-      const reply = e.target.closest?.('[data-thread-reply]'), status = e.target.closest?.('[data-thread-status]'), go = e.target.closest?.('[data-thread-goto]');
-      if (reply) { const id = reply.dataset.threadReply, text = threadDrafts.get(id) ?? ''; if (!text.trim()) return; threadDrafts.delete(id); document.activeElement?.blur(); sync.replyThread(id, { text }); return; }
-      if (status) { const id = status.dataset.threadId, text = threadDrafts.get(id) ?? ''; threadDrafts.delete(id); document.activeElement?.blur(); sync.replyThread(id, { text, status: status.dataset.threadStatus }); return; }
-      if (go) {
-        const t = (sync.state.threads ?? []).find(x => x.id === go.dataset.threadGoto);
-        if (!t) return;
-        if ((t.level ?? 'root') !== st().view.level && getLevel(st().graph, t.level ?? 'root')) model.enterLevel(t.level ?? 'root');
-        if (currentLayer() !== 'logic') switchLayer('logic');
-        if (logicNode(t.itemId) || logicGroup(t.itemId) || logicEdge(t.itemId)) { ui.selectionTab = 'details'; model.select([t.itemId]); ui.highlight = t.itemId; setTimeout(() => { if (ui.highlight === t.itemId) { ui.highlight = null; renderCanvas(); } }, 1600); }
-        else flash('That item is not on this version of the map');
-      }
-    });
-  }
-  $('#start-before-approval').addEventListener('change', e => sync.setStartBeforeApproval(e.target.checked));
-
   // A dotted end leads to a block on another level: go there and make it pulse.
   function jumpToLogic(link) {
     const graph = st().graph;
@@ -990,35 +889,26 @@ export function mountApp(root, model, sync) {
 
   function renderCanvas() {
     requestAnimationFrame(() => workspace?.refresh());
-    const current=st(),proposal=activeProposal();
-    const viewing=proposal&&ui.previewJob===proposal.jobId;
-    if(viewing&&ui.previewCache?.jobId!==proposal.jobId)ui.previewCache={jobId:proposal.jobId,graph:normalizeGraph(proposal.graph)};
-    const state=viewing?{...current,graph:ui.previewCache.graph}:current;
+    const state=st();
     const key = getLevel(state.graph,state.view.level)?state.view.level:ROOT;
     const lv = getLevel(state.graph,key);
     renderLayerSwitch();
     if (currentLayer() === 'logic' && lv.layers?.logic) {
-      // A proposal under review and a compared version are drawn in Logic too.
-      svg.toggleAttribute('inert', Boolean(viewing));
-      renderLogic(lv.layers.logic, key, state, { viewing, base: viewing ? sync.state.versions[proposal.baseVersion] : ui.compareWith ? sync.state.versions[ui.compareWith] : null });
+      // A compared version is drawn in Logic too.
+      renderLogic(lv.layers.logic, key, state, { base: ui.compareWith ? sync.state.versions[ui.compareWith] : null });
       return;
     }
-    if (!viewing && !ui.compareWith && currentLayer() === 'flow' && lv.layers?.flow) { renderFlow(lv.layers.flow, key, state); return; }
-    const sel = new Set(viewing?[]:state.selection);
-    svg.toggleAttribute('inert',Boolean(viewing));
+    if (!ui.compareWith && currentLayer() === 'flow' && lv.layers?.flow) { renderFlow(lv.layers.flow, key, state); return; }
+    const sel = new Set(state.selection);
     const gripRadius=root.classList.contains('touch-input')?Math.max(7,14/state.view.zoom):7;
     const gripSize=root.classList.contains('touch-input')?Math.max(10,22/state.view.zoom):10;
-    const d = !viewing&&ui.drag?.kind === 'move' ? ui.drag : null;
+    const d = ui.drag?.kind === 'move' ? ui.drag : null;
     const at = (item) => (d && d.ids.has(item.id) ? { x: item.x + d.dx, y: item.y + d.dy } : { x: item.x, y: item.y });
     const nodes = new Map(lv.nodes.map((n) => [n.id, { ...n, ...at(n) }]));
-    const base = viewing ? sync.state.versions[proposal.baseVersion] : ui.compareWith ? sync.state.versions[ui.compareWith] : null;
+    const base = ui.compareWith ? sync.state.versions[ui.compareWith] : null;
     const diff = base ? diffGraphs(base, state.graph) : null;
     const mark = (id) => (!diff ? '' : diff.added.some((x) => x.id === id) ? ' diff-added' : diff.changed.some((x) => x.id === id) ? ' diff-changed' : '');
     const on = (id) => (sel.has(id) ? ' selected' : '');
-    // Blocks a plan changes are outlined and numbered, so the plan reads on the map instead of as text.
-    const planSteps = sync.state.plans?.[sync.state.meta?.currentVersion]?.steps ?? [];
-    const planned = new Map(planSteps.flatMap((step, i) => (step.implements ?? []).map((id) => [id, i + 1])));
-    const progress = sync.state.meta?.progress ?? {};
     let out = '';
     let topLayer = ''; // selected edge ends: drawn last so blocks don't cover them
 
@@ -1041,9 +931,9 @@ export function mountApp(root, model, sync) {
     }
     // Selected blocks stay above neighboring blocks, including their resize handles.
     for (const n of [...nodes.values()].sort((a,b)=>Number(sel.has(a.id))-Number(sel.has(b.id)))) {
-      const status = progress[n.id] ?? n.status;
+      const status = n.status;
       const noteCount = (n.blockNotes ?? []).length;
-      out += `<g class="node kind-${esc(n.kind)}${on(n.id)}${mark(n.id)}${planned.has(n.id) ? ' plan-target' : ''}${n.link ? ' linked' : ''}${n.by === 'agent' ? ' by-agent' : ''}${ui.highlight === n.id ? ' highlight' : ''}${status ? ` status-${esc(status)}` : ''}" data-id="${esc(n.id)}" data-kind="node" tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="node-${esc(n.id)}" transform="translate(${n.x},${n.y})"><rect class="body" width="${nodeWidth(n)}" height="${nodeHeight(n)}" rx="10"${n.color ? ` style="fill:${esc(n.color)}"` : ''}/><text class="label" x="${nodeWidth(n) / 2}" y="${nodeHeight(n) / 2 + 5}" text-anchor="middle">${esc(clip(n.label, 22))}</text>${n.link ? `<g transform="translate(${nodeWidth(n) - 20},4) scale(.6)"><title>Shown elsewhere: double-click to go there</title><path class="link-badge" d="${ICON_PATHS.jump}"/></g>` : n.child ? `<text class="badge" x="${nodeWidth(n) - 16}" y="16">⧉</text>` : ''}${planned.has(n.id) ? `<g class="plan-step" aria-label="Plan step ${planned.get(n.id)}"><circle cx="${nodeWidth(n)}" cy="0" r="10"/><text x="${nodeWidth(n)}" y="4" text-anchor="middle">${planned.get(n.id)}</text></g>` : ''}${n.by === 'agent' ? `<g class="agent-mark" data-testid="agent-mark-${esc(n.id)}"><title>Added by the coding agent, not mapped by DeNest</title><rect x="6" y="5" width="36" height="13" rx="6.5"/><text x="24" y="14.5" text-anchor="middle">agent</text></g>` : ''}${noteCount ? `<g class="note-count" data-testid="block-note-count-${esc(n.id)}" aria-label="${noteCount} notes"><title>${noteCount} attached notes</title><rect x="8" y="-9" width="32" height="18" rx="9"/><text x="24" y="4" text-anchor="middle">${noteCount}</text></g>` : ''}${sel.has(n.id) ? `<rect class="resize-handle" data-resize="${esc(n.id)}" x="${root.classList.contains('touch-input')?-gripSize/2:nodeWidth(n)-gripSize/2}" y="${nodeHeight(n)-gripSize/2}" width="${gripSize}" height="${gripSize}"/>` : ''}<circle class="handle" data-handle="${esc(n.id)}" cx="${nodeWidth(n)}" cy="${nodeHeight(n) / 2}" r="${gripRadius}"/></g>`;
+      out += `<g class="node kind-${esc(n.kind)}${on(n.id)}${mark(n.id)}${n.link ? ' linked' : ''}${n.by === 'agent' ? ' by-agent' : ''}${ui.highlight === n.id ? ' highlight' : ''}${status ? ` status-${esc(status)}` : ''}" data-id="${esc(n.id)}" data-kind="node" tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="node-${esc(n.id)}" transform="translate(${n.x},${n.y})"><rect class="body" width="${nodeWidth(n)}" height="${nodeHeight(n)}" rx="10"${n.color ? ` style="fill:${esc(n.color)}"` : ''}/><text class="label" x="${nodeWidth(n) / 2}" y="${nodeHeight(n) / 2 + 5}" text-anchor="middle">${esc(clip(n.label, 22))}</text>${n.link ? `<g transform="translate(${nodeWidth(n) - 20},4) scale(.6)"><title>Shown elsewhere: double-click to go there</title><path class="link-badge" d="${ICON_PATHS.jump}"/></g>` : n.child ? `<text class="badge" x="${nodeWidth(n) - 16}" y="16">⧉</text>` : ''}${n.by === 'agent' ? `<g class="agent-mark" data-testid="agent-mark-${esc(n.id)}"><title>Added by the coding agent, not mapped by DeNest</title><rect x="6" y="5" width="36" height="13" rx="6.5"/><text x="24" y="14.5" text-anchor="middle">agent</text></g>` : ''}${noteCount ? `<g class="note-count" data-testid="block-note-count-${esc(n.id)}" aria-label="${noteCount} notes"><title>${noteCount} attached notes</title><rect x="8" y="-9" width="32" height="18" rx="9"/><text x="24" y="4" text-anchor="middle">${noteCount}</text></g>` : ''}${sel.has(n.id) ? `<rect class="resize-handle" data-resize="${esc(n.id)}" x="${root.classList.contains('touch-input')?-gripSize/2:nodeWidth(n)-gripSize/2}" y="${nodeHeight(n)-gripSize/2}" width="${gripSize}" height="${gripSize}"/>` : ''}<circle class="handle" data-handle="${esc(n.id)}" cx="${nodeWidth(n)}" cy="${nodeHeight(n) / 2}" r="${gripRadius}"/></g>`;
     }
     if (diff) {
       const baseLevel = getLevel(base, key);
@@ -1489,35 +1379,6 @@ export function mountApp(root, model, sync) {
   $('#undo').onclick = () => model.undo();
   $('#redo').onclick = () => model.redo();
   $('#send').onclick = () => sync.send(); // ping must stay synchronous inside this click
-  $('#approve').onclick = () => sync.approve();
-  $('#request-plan').onclick = () => { sync.requestPlan(); render(); }; // ping stays synchronous in the click
-  function activeProposal() {
-    const {proposal,meta}=sync.state;
-    return proposal?.baseVersion===meta?.currentVersion&&proposal?.jobId?proposal:null;
-  }
-  $('#preview-proposal').onclick=()=>{
-    const proposal=activeProposal();
-    if(!proposal)return;
-    ui.previewJob=ui.previewJob===proposal.jobId?null:proposal.jobId;
-    render();
-  };
-  $('#apply-proposal').onclick=()=>{
-    const proposal=activeProposal();
-    if(!proposal)return;
-    const removed=proposal.removedSubgraphs??[];
-    // Edits that ask for code (sketched steps, connections, things marked to remove, a group's kind) go out with Send
-    // first: applying a new map would otherwise drop them.
-    if(st().dirty){
-      const base=sync.state.versions[sync.state.loaded],items=b=>Object.values(b?.sketch??{}).flat().map(x=>JSON.stringify({...x,files:undefined}));
-      const sent=new Set(items(base&&buildBrief(base,base))),fresh=items(buildBrief(base,st().graph)).filter(x=>!sent.has(x));
-      if(fresh.length){flash('Send your sketch first (the agent gets it); your moves, looks and names are kept when you apply');return;}
-    }
-    // DeNest's own new map replaces the old map's insides; ask only when something you made there would go.
-    const yours=removed.filter(key=>{const lv=getLevel(st().graph,key);return [...(lv?.nodes??[]),...(lv?.layers?.logic?.nodes??[])].some(n=>n.by==='user'||n.blockNotes?.length)||st().graph.notes.some(n=>n.level===key);});
-    const ask=proposal.engine?yours.length:removed.length;
-    if(ask&&!globalThis.confirm(`Apply this proposal and remove ${ask} inner levels${proposal.engine?' that hold your work':''}?`))return;
-    sync.applyProposal(proposal,removed.length>0);
-  };
   $('#version').onchange = () => { ui.pick = $('#version').value; renderTop(); };
   $('#revert').onclick = async () => {
     const target = ui.pick;
@@ -1584,21 +1445,18 @@ export function mountApp(root, model, sync) {
     if (ui.flash) parts.push(ui.flash);
     if (s.connectionError) { parts.push(s.connectionError); isError = true; }
     if (s.error) { parts.push(s.error); isError = true; }
-    if (s.clashes.length) parts.push(`${s.clashes.length} of your edits clashed with Claude's version (kept Claude's): ${s.clashes.map((c) => c.id).join(', ')}`);
+    if (s.clashes.length) parts.push(`${s.clashes.length} of your edits clashed with the newer map (kept the newer map's): ${s.clashes.map((c) => c.id).join(', ')}`);
     if (s.mode === 'offline') parts.push('Offline: changes stay in this browser');
     else if (s.mode === 'readonly') parts.push('Read-only view');
     else if (s.mode === 'loading') parts.push('Loading…');
-    else if (s.meta?.status === 'claude_working' && s.meta?.statusText) parts.push(`Claude: ${s.meta.statusText}`);
+    else if (s.meta?.status === 'claude_working' && s.meta?.statusText) parts.push(`Your agent: ${s.meta.statusText}`);
     else parts.push(s.meta?.statusText || STATUS_TEXT[s.meta?.status] || '');
     const dangling = danglingPointers(st().graph).length;
     if (dangling) parts.push(`${dangling} note pointer${dangling > 1 ? 's point' : ' points'} at a deleted item`);
-    // A plan waiting for the developer is one click away.
-    const review = s.mode === 'live' && s.meta?.approvalVersion !== s.meta?.currentVersion && s.plans?.[s.meta?.currentVersion]?.status === 'proposed';
     const text = parts.filter(Boolean).join(' · ');
-    if (el.dataset.text !== text + review) {
-      el.dataset.text = text + review;
+    if (el.dataset.text !== text) {
+      el.dataset.text = text;
       el.textContent = text;
-      if (review) { const open = document.createElement('button'); open.type = 'button'; open.className = 'primary'; open.dataset.testid = 'review-plan'; open.textContent = 'Review plan'; open.onclick = () => { model.select([]); workspace?.openPlan(); }; el.append(open); }
     }
     el.classList.toggle('error', isError);
   }
@@ -1608,7 +1466,7 @@ export function mountApp(root, model, sync) {
     const state = st();
     $('#title').textContent = s.meta?.title ?? 'Pipeline';
     const ids = Object.keys(s.versions).sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
-    const options = ids.map((id) => `<option value="${esc(id)}">${esc(id)} · ${esc(s.versions[id].author ?? '')}</option>`).join('');
+    const options = ids.map((id) => `<option value="${esc(id)}">${esc(id)} · ${esc(AUTHORS[s.versions[id].author] ?? s.versions[id].author ?? '')}</option>`).join('');
     const version = $('#version');
     if (document.activeElement !== version) {
       version.innerHTML = options;
@@ -1621,14 +1479,6 @@ export function mountApp(root, model, sync) {
       baseSel.value = keep;
     }
     const live = s.mode === 'live';
-    const proposal=activeProposal(),viewing=proposal&&ui.previewJob===proposal.jobId;
-    $('#proposal-controls').hidden=!proposal;
-    $('#preview-proposal').textContent=viewing?'Back to current graph':'Preview proposed graph';
-    $('#apply-proposal').hidden=!viewing;
-    $('#apply-proposal').disabled=!live||s.project?.busy||s.meta?.status==='claude_working';
-    $('#apply-proposal').title=state.dirty?'Your moves, looks and names are kept on the new map':'';
-    const removed=proposal?.removedSubgraphs?.length??0;
-    $('#proposal-summary').textContent=proposal?`Based on ${proposal.baseVersion}${proposal.engine?' · A new DeNest map of the same code':removed?` · Removes ${removed} subgraphs`:''}${viewing?' · Green added, yellow changed, red removed':''}`:'';
     $('#revert').disabled = !live || !version.value || version.value === s.meta?.currentVersion || s.meta?.status === 'claude_working';
     $('#undo').disabled = !model.canUndo();
     $('#redo').disabled = !model.canRedo();
@@ -1636,7 +1486,7 @@ export function mountApp(root, model, sync) {
     send.hidden = s.mode === 'readonly' || s.mode === 'offline';
     const base=s.versions[s.loaded];
     if(ui.changeGraph!==state.graph||ui.changeBase!==base){ui.changeGraph=state.graph;ui.changeBase=base;ui.hasChanges=hasGraphChanges(state.graph,base);}
-    send.disabled = !live || viewing || s.project?.busy || s.meta?.status === 'claude_working' || !ui.hasChanges;
+    send.disabled = !live || s.project?.busy || s.meta?.status === 'claude_working' || !ui.hasChanges;
     send.title=ui.hasChanges?'Send your board changes to the coding agent':'No unsent board changes';
     $('#zoom-label').textContent = `${Math.round(state.view.zoom * 100)}%`;
     for (const id of ['#export-json', '#export-png']) $(id).hidden = !sync.canExport();
@@ -1693,7 +1543,7 @@ export function mountApp(root, model, sync) {
       const key = (s.project?.activeId ?? 'main') + ':' + (m.id ?? i);
       const words = String(m.text ?? '').trim().split(/\s+/);
       const expanded = expandedMessages.has(key), long = words.length > 12;
-      return '<div class="msg role-' + esc(m.role) + '" data-testid="chat-msg"><strong>' + (m.role === 'claude' ? 'Claude' : 'You') + '</strong><div class="msg-text">' + esc(long && !expanded ? words.slice(0,12).join(' ') + '…' : m.text) + '</div>' + (long ? '<button class="msg-toggle" data-message="' + esc(key) + '" aria-expanded="' + expanded + '" title="Show ' + (expanded ? 'less' : 'more') + '">' + icon(expanded ? 'up' : 'down') + '<span>' + (expanded ? 'Less' : 'More') + '</span></button>' : '') + '</div>';
+      return '<div class="msg role-' + esc(m.role) + '" data-testid="chat-msg"><strong>' + (m.role === 'claude' ? 'Your agent' : 'You') + '</strong><div class="msg-text">' + esc(long && !expanded ? words.slice(0,12).join(' ') + '…' : m.text) + '</div>' + (long ? '<button class="msg-toggle" data-message="' + esc(key) + '" aria-expanded="' + expanded + '" title="Show ' + (expanded ? 'less' : 'more') + '">' + icon(expanded ? 'up' : 'down') + '<span>' + (expanded ? 'Less' : 'More') + '</span></button>' : '') + '</div>';
     }).join('') || '<p>No messages yet.</p>';
     $('#chat-log').onclick = e => {
       const key = e.target.closest('[data-message]')?.dataset.message;
@@ -1702,15 +1552,6 @@ export function mountApp(root, model, sync) {
       renderPanel();
     };
     $('#chat-input').disabled = s.mode !== 'live';
-
-    const plan = s.plans[s.meta?.currentVersion];
-    $('#plan-body').innerHTML = plan ? `<small>Graph ${esc(plan.version??s.meta.currentVersion)}</small>`+mdToHtml(plan.markdown) : '<p>No plan for this version yet.</p>';
-    const reqPlan = $('#request-plan');
-    reqPlan.innerHTML = icon('plan') + '<span>' + (plan ? 'Rewrite plan' : 'Write plan for this version') + '</span>';
-    reqPlan.disabled = s.mode !== 'live' || s.meta?.status === 'claude_working';
-    reqPlan.hidden = s.mode !== 'live';
-    $('#approve').disabled = !plan || s.mode !== 'live' || s.meta?.status !== 'waiting_user';
-    renderReview();
 
     $('#notes-list').innerHTML = state.graph.notes.map((p) => {
       const targets = p.pointers.map((ptr) => findItem(state.graph, ptr.level, ptr.kind, ptr.target)?.label ?? `${ptr.kind} ${ptr.target}`).join(', ');
@@ -2057,7 +1898,6 @@ export function mountApp(root, model, sync) {
     if (t === 'ask-map' && id) {
       const n = findItem(st().graph, st().view.level, 'node', id);
       sync.requestSubgraph(id);
-      ui.tab = 'chat';
       model.select([]);
       renderPanel();
     }
@@ -2081,40 +1921,25 @@ export function mountApp(root, model, sync) {
   }
 
   // ---------- search ----------
-  // Ctrl/Cmd+K or the search button: blocks and notes in this pipeline at once, then in every pipeline of the project.
+  // Ctrl/Cmd+K or the search button: blocks and notes in this map.
   const finder = document.createElement('section');
   finder.className = 'canvas-search'; finder.hidden = true; finder.setAttribute('aria-label', 'Search the canvas');
   finder.innerHTML = `<div class="search-box">${icon('search')}<input type="search" data-testid="search-input" placeholder="Search blocks, descriptions, code and notes" aria-label="Search the canvas" autocomplete="off"></div><ul class="search-results" data-testid="search-results" role="listbox"></ul>`;
   root.append(finder);
   const findInput = finder.querySelector('input'), findList = finder.querySelector('ul');
-  let findResults = [], findTimer = null, findSeq = 0;
-  const projectIdFromUrl = () => /\/projects\/([\w-]+)/.exec(location.pathname)?.[1];
+  let findResults = [];
   function showResults(query) {
     findList.innerHTML = findResults.length ? findResults.map((r, i) => `<li role="option" data-index="${i}" tabindex="-1" aria-selected="${i === 0}"><strong>${esc(r.label)}</strong><small>${esc([r.kind === 'note' ? 'Note' : null, r.pipelineTitle, r.level === ROOT ? null : 'inside ' + (findItem(st().graph, levelPath(st().graph, r.level).at(-2) ?? ROOT, 'node', r.level.slice(4))?.label ?? r.level)].filter(Boolean).join(' · '))}</small>${r.snippet ? `<span>${esc(clip(r.snippet, 90))}</span>` : ''}</li>`).join('')
       : query.trim() ? '<li class="search-empty">Nothing found</li>' : '';
   }
   function runSearch() {
-    const query = findInput.value, seq = ++findSeq, active = sync.state.project?.activeId ?? 'main';
+    const query = findInput.value, active = sync.state.project?.activeId ?? 'main';
     const title = sync.state.project?.pipelines?.find(p => p.id === active)?.title;
     findResults = searchCanvas(searchItems(st().graph, { id: active, title }), query, 12);
     showResults(query);
-    clearTimeout(findTimer);
-    const projectId = projectIdFromUrl();
-    if (!query.trim() || !projectId || sync.state.mode !== 'live') return;
-    findTimer = setTimeout(async () => {
-      try {
-        const token = sessionStorage.getItem('vpc-backend-token');
-        const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}/search?q=${encodeURIComponent(query)}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
-        if (!r.ok || seq !== findSeq) return;
-        const { results } = await r.json();
-        const seen = new Set(findResults.map(x => `${x.pipelineId}:${x.id}`));
-        findResults = [...findResults, ...results.filter(x => !seen.has(`${x.pipelineId}:${x.id}`))].sort((a, b) => b.score - a.score).slice(0, 15);
-        showResults(query);
-      } catch { /* Other pipelines are a bonus: this pipeline's results are already shown. */ }
-    }, 160);
   }
   function openFinder() { finder.hidden = false; findInput.focus(); findInput.select(); runSearch(); }
-  function closeFinder() { finder.hidden = true; findSeq++; }
+  function closeFinder() { finder.hidden = true; }
   function pick(index) {
     const r = findResults[index];
     if (!r) return;

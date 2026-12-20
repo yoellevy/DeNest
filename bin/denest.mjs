@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+// denest: the commands. Everything runs on this computer; the only network address used is the local server's.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const help = `denest: a local map of one flow of your code
+
+  denest map "<what>"          draw a map of a flow (name a function, file or route); without words, an overview
+  denest open [map]            open the canvas in the browser
+  denest read [map]            the map as text, with path:line   (--level root or sub:<block> for one level)
+  denest requests              what the developer sent from the canvas
+  denest done <request>        mark it done and draw the map again from the new code   (--note "<one sentence>")
+  denest name <block>="<name>" give blocks plain names
+  denest correct               say what a call really runs; checked against the code, then the map is drawn again
+      --block <id> | --in <Class.method> --call <self.heads>    the call
+      --runs <Class.method | function | path:line>              what it runs (repeat for several; key=Class for dictionaries)
+      --evidence <path:line>   where the code shows it          --by <cfg.type>  the name that decides
+      --said "<words>"         the developer's own words        --request <id>   the canvas question it answers
+      --list | --forget <id>   corrections given so far
+  denest setup                 once after installing: gets the three packages DeNest needs from npm
+  denest stop                  stop the local server (it also ends by itself when no page is open)
+
+  --map <map> chooses the map (default: the newest), --root <folder> the project (default: here).`;
+
+const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
+  runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
+  list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
+
+const home = fileURLToPath(new URL('..', import.meta.url));
+function setup() {
+  const result = spawnSync('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: home, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (result.status !== 0) throw Error('npm could not get the packages. Check that npm works and this computer is online, then try again');
+  console.log('DeNest is ready.');
+}
+
+async function main() {
+  const { values, positionals: [command, ...rest] } = parseArgs({ options, allowPositionals: true });
+  if (!command || values.help || command === 'help') return console.log(help);
+  // Installed as a plugin, the packages it needs are not there yet. Nothing is downloaded without being asked.
+  if (command === 'setup') return setup();
+  if (!existsSync(join(home, 'node_modules', 'elkjs'))) throw Error('One-time setup is needed. Run: denest setup (it downloads three packages from npm)');
+  const { connect, findRoot, stopServer } = await import('../src/server/client.mjs');
+  const root = values.root ? resolve(values.root) : findRoot(process.cwd()) ?? process.cwd();
+
+  if (command === 'serve') {
+    const { startServer } = await import('../src/server/server.mjs');
+    const { server } = await startServer({ root, idleMinutes: 30 });
+    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(); server.closeAllConnections(); });
+    return;
+  }
+  if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
+  if (!['map', 'open', 'read', 'requests', 'done', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+
+  const { mapText, requestText } = await import('../src/text.mjs');
+  const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
+  const { readStore } = await import('../src/server/store.mjs');
+  // Looking needs no server.
+  if (command === 'read') {
+    const { docs } = readStore(root), id = pickMap(docs, rest[0] ?? values.map), graph = currentGraph(docs, id);
+    return console.log(`Map "${docs['pipelines/' + id].title}" (${id}), version ${graph.id}. Drawn from the code; do not add to it.\n${mapText(graph, values.level) || `There is no level ${values.level}`}`);
+  }
+  if (command === 'requests') {
+    const { docs } = readStore(root), open = pendingRequests(docs);
+    return console.log(open.map(request => requestText(request, docs)).join('\n\n') || 'Nothing is waiting.');
+  }
+
+  const work = await import('../src/map/project.mjs');
+  if (command === 'correct' && values.list) return console.log((await work.listCorrections(root)).map(item => `${item.id} ${item.text} (${item.from === 'developer' ? 'from the developer' : 'from the agent'}, ${item.checked ? 'checked' : 'not confirmed'}${item.stale ? '; its code is gone, so it is not used' : ''})`).join('\n') || 'No corrections yet.');
+  if (command === 'done' && !rest[0]) throw Error('Say which request: denest done <request>');
+  const store = await connect(root), project = { root, store };
+
+  if (command === 'map') {
+    const drawn = await work.createMap(project, rest.join(' '));
+    return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, drawn.summary, ...(drawn.notSeen ? ['Not seen: ' + drawn.notSeen] : []),
+      ...(drawn.alternatives.length ? ['Other starts that fit: ' + drawn.alternatives.join('; ')] : []), '', mapText(drawn.graph, 'root')].join('\n'));
+  }
+  const { docs } = await store.read();
+  if (command === 'done') {
+    const result = await work.finishRequest(project, rest[0], values.note);
+    return console.log([`Done.${result.redrawn ? ` The map was drawn again from the code${result.changed ? '' : ', and its steps are the same as before'}: ${store.link(result.map)}` : ''}`,
+      ...(result.stillThere?.length ? [`Still in the code, though it was marked to remove: ${result.stillThere.join(', ')}`] : []), ...(result.moved ? [result.moved] : []),
+      ...(result.redrawn ? ['', mapText(result.graph, 'root')] : [])].join('\n'));
+  }
+  const asked = values.request && pendingRequests(docs).find(item => item.id === values.request);
+  if (values.request && !asked) throw Error(`There is no open request ${values.request}`);
+  const id = asked?.map ?? pickMap(docs, command === 'open' ? rest.join(' ') || values.map : values.map);
+
+  if (command === 'open') {
+    const link = store.link(id), [program, ...args] = { win32: ['rundll32', 'url.dll,FileProtocolHandler', link], darwin: ['open', link] }[process.platform] ?? ['xdg-open', link];
+    spawn(program, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return console.log(link);
+  }
+  if (command === 'name') {
+    const names = rest.map(item => { const [, block, label] = /^(\w+)=(.+)$/s.exec(item) ?? []; if (!block) throw Error('Write names as <block>="<name>", for example n3="Encode the prompt"'); return { block, label: label.trim() }; });
+    if (!names.length) throw Error('Write names as <block>="<name>", for example n3="Encode the prompt"');
+    await work.nameBlocks(project, id, names);
+    return console.log(`Named ${names.length} block${names.length > 1 ? 's' : ''}: ${store.link(id)}`);
+  }
+  if (values.forget) { await work.forgetCorrection(project, id, values.forget); return console.log(`Forgotten. The map was drawn again: ${store.link(id)}`); }
+  if (!values.runs?.length || !(values.block || (values.in && values.call))) throw Error('Name the call (--block, or --in and --call) and what it runs (--runs). See: denest help');
+  const runs = values.runs.map(text => { const [, key, code] = /^([\w.-]{1,40})=(.+)$/.exec(text) ?? [null, null, text]; return { code, ...(key ? { key } : {}) }; });
+  const result = await work.correct(project, { map: id, block: values.block, inside: values.in, call: values.call, runs, by: values.by, evidence: values.evidence, said: values.said, request: values.request });
+  console.log([`DeNest understood: ${result.understood}.`,
+    result.checked ? `Checked in the code at ${result.places.join(', ')}.` : `Not confirmed: ${result.unconfirmed.join(', ')} not named at ${result.places.join(', ') || 'any line you gave'}. The map marks it as not certain.`,
+    result.changed ? `The map was drawn again: ${store.link(id)}` : 'It is kept, but nothing on this map changed. Check that the call is on this map and its name is right.',
+    'Tell the developer in one sentence what DeNest understood, and ask whether it is right.'].join('\n'));
+}
+
+main().catch(error => { console.error('DeNest: ' + error.message); process.exitCode = 1; });

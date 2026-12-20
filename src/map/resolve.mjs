@@ -729,7 +729,7 @@ export function buildGraph(files, told = []) {
   // Calls the engine could not follow, kept per unit so a map can say what it could not see. Calls into libraries
   // (torch, diffusers…) are kept apart: they leave the project, they are not gaps.
   const pyBuiltins = new Set(('len range isinstance issubclass list dict tuple set frozenset print super enumerate zip getattr setattr hasattr '+
-    'delattr type str int float bool min max sum sorted reversed any all open iter next abs round map filter vars dir id hash repr format '+
+    'delattr type str int float bool min max sum sorted reversed any all open iter next aiter anext abs round map filter vars dir id hash repr format '+
     'divmod pow callable eval exec globals locals property staticmethod classmethod object').split(' '));
   function fieldLibrary(cls, field, depth = 0) {
     if (!cls || depth > 4) return null;

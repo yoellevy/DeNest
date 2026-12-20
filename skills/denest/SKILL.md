@@ -14,33 +14,60 @@ If that path still starts with a variable name, your agent did not fill it in: t
 If it says setup is needed, ask the developer before running `denest setup`: it downloads three packages from npm, once.
 
 ## Make a map
-Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. After refining it (below), reply with the link and one or two sentences from the map, and say what it lists as not seen. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
+Only when the developer wants to **see or plan** a flow. Run `denest map "<what>"` and name the function, `Class.method`, file or route if you know it. After refining it, compare it with the code and correct it (below), reply with the link and one or two sentences from the map, and say what is still not known. If it started at the wrong place, run it again with one of the other starts it lists. `denest redraw` draws a map again after the code changed; `denest read` prints it; `--level sub:<block>` prints the inside of one block.
 
-**Never draw, add or describe a block the map does not have.** The map comes from the code. Where it could not tell what a call runs, and that matters, use `denest correct`.
+## Compare every map with the code
+DeNest reads code by rules, and rules miss things. **You are the check: never show a map you have not compared with its code.** The developer cannot see the code here, so a wrong arrow misleads them.
+
+1. `denest map` ends with a check: the lines to read (`server.py:11-24`), what looks broken (`!`) and what it could not tell (`?`). Read those lines, and the function behind any step you are unsure of.
+2. Follow the code from the first line to every way out: each return or yield, each error, each early exit. Ask of the map:
+   - Does it start where the flow starts, and reach every end?
+   - Is every step that matters there, in the right order, under the right condition?
+   - Does each arrow carry what the code really hands over? Is any arrow there that the code does not have?
+   - Is anything "not known" that you can find out by reading?
+3. Put right what is wrong, then check again:
+   - **What a call runs** (`not known`, `not certain`): `denest correct --block n4 --runs Class.method --evidence path:line`.
+   - **A missing, wrong or false step or arrow**: `denest fix`. Each fix quotes the line that shows it; DeNest refuses one whose words are not there.
+
+```
+denest fix <<'EOF'
+{"add": [{"id": "refuse", "name": "Refuse the call", "brief": "Too many calls are open", "desc": "Ends the call with RESOURCE_EXHAUSTED when the limit is reached. Nothing after it runs.", "when": "if the server is full", "at": "server.py:17", "quote": "context.abort("}],
+ "connect": [{"from": "n4", "to": "refuse", "at": "server.py:16", "quote": "if self.active >= self.limit"}, {"from": "n7", "to": "n9", "data": "text", "at": "server.py:22", "quote": "yield from call.run"}],
+ "remove": [{"from": "n5", "to": "n6", "data": "context", "why": "abort ends the call, so nothing reaches n6", "at": "server.py:17", "quote": "context.abort("}]}
+EOF
+```
+
+   `"kind"` is step, input, result or error; `"frame": "g4"` puts a step inside a loop or path; `"level": "sub:n3"` fixes the inside of a block. An arrow without `"data"` means "then". `{"block": "n8", "why": …}` removes a step.
+4. When it agrees with the code: `denest check --ok --note "<what you compared>"`.
+
+Do the same for the inside of a block before you explain it (`denest check --level sub:<block>`). **Fix what the code shows, never what you suppose.** If you cannot tell from the code, leave it and tell the developer.
 
 ## Then make it readable
 The new map shows code names. Before you give the link, improve it once with `denest refine`, so a person who does not know the code can follow it. Do the same for the inside of a block when the developer asks about it (`denest read --level sub:<block>`).
 
-1. Start from what `denest map` printed: steps, data and `path:line`. That is usually enough for most blocks.
-2. For a block you cannot explain from its name, look it up with Graphify when the project has `graphify-out/graph.json` (`graphify explain|callees|outline NAME`), and read only the lines it or the map points to. Without Graphify, read just the lines at the block's `path:line`. Do not read whole files.
+1. Start from the code you read for the check.
+2. For a block you cannot explain from its name, look it up with Graphify when the project has `graphify-out/graph.json` (`graphify explain|callees|outline NAME`), and read the function at the block's `path:line`, and what it calls when that decides what the step means.
 3. Send the wording:
 
 ```
 denest refine <<'EOF'
 {"title": "Making an image from a prompt",
- "blocks": {"n31": {"name": "Remove the noise", "desc": "Turns noise into an image step by step, guided by the prompt."},
+ "blocks": {"n31": {"name": "Remove the noise", "brief": "20 rounds, each a little less noise", "desc": "Takes random noise and the prompt as numbers. In each of 20 rounds the model guesses the noise and takes a part of it away, pulled toward the prompt. Gives a small, clean picture that still has to be enlarged. This is the slow part of the flow."},
             "g12_3": {"name": "If there is a negative prompt"}},
  "data": {"caption_embs": "prompt as numbers"},
- "sections": [{"name": "Understand the prompt", "desc": "Turns the text into numbers.", "blocks": ["n28", "n29"]}],
+ "sections": [{"name": "Understand the prompt", "brief": "Text becomes numbers", "desc": "Turns the text into numbers.", "blocks": ["n28", "n29"]}],
  "side": ["n35", "n36"]}
 EOF
 ```
 
-- **Names**: what the step does for the reader, 2 to 4 words and at most 24 characters, in the developer's language. `desc`: one sentence. Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on". A block with a condition of its own (`[if shrink]`) takes `when` for it: `"when": "if shrinking is on"`.
+- **Names**: say what the step achieves in this flow, 2 to 5 words and at most 32 characters, in the developer's language. "Check audio settings", not "Check the settings"; "Transcribe each chunk", not "Run the call". A name that would fit any program is too vague.
+- **`brief`**: the line under the name, at most 90 characters: the one fact that makes the step clear (the rule, the limit, the outcome). It must add to the name, not repeat it. Give one to every step.
+- **`desc`**: the reader does not see the code, so explain what they would have learned from it, in 2 to 5 short sentences: what comes in; what happens, with the real rules, limits and numbers; what comes out and who uses it; what happens when it fails or is skipped. Say why it is there if the code shows it. Only what you read in the code.
+- Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on". A block with a condition of its own (`[if shrink]`) takes `when` for it: `"when": "if shrinking is on"`.
 - **Data**: short words for the names on the arrows, where the code name says little.
-- **Sections** merge steps that serve one purpose into one block that opens. Aim for 3 to 7 blocks on a level; leave a small level alone. A section stays fully inside or around a loop or path, and inputs and results stay outside.
+- **Sections** merge steps that serve one purpose into one block that opens, with a `brief` of at most 36 characters. Aim for 3 to 7 blocks on a level; leave a small level alone. A section stays fully inside or around a loop or path, and inputs and results stay outside.
 - **Side details** (`side`): blocks a newcomer does not need for the story, such as settings, progress bars, logging and small options. They are hidden behind "side details" until the developer opens them. Never put a step there that makes or changes the result.
-- **Only wording and grouping.** You cannot add steps, ifs or arrows here. Say only what the code shows; leave a name as it is when you are not sure. If a step or if is missing, tell the developer, or use `denest correct`.
+- **Only wording and grouping here.** A step, if or arrow that is missing or wrong is for `denest fix`.
 
 Names the developer gave are kept. All of it stays when the map is drawn again; after `denest done` or `redraw`, name only what is new. `denest name n3="…"` gives a function a name on every map.
 
@@ -72,7 +99,7 @@ In Claude Code they arrive with the developer's next message. In other agents, r
 
 1. **A change to the code**: added steps, arrows, things marked to remove, notes. This is what the developer wants the code to do. Read the places it lists, then change the code. If it is unclear or a bad idea, ask first and leave the request open.
 2. Check your change as you normally would.
-3. Only when your edits are saved, on its own and not alongside them: `denest done <request> --note "<one sentence the developer sees>"`. This draws the map again from the new code. Compare it with what was asked and say plainly if something is missing. If no code needs to change, add `--unchanged` and say why. Sketched blocks go away: the map shows the code as it is now.
+3. Only when your edits are saved, on its own and not alongside them: `denest done <request> --note "<one sentence the developer sees>"`. This draws the map again from the new code. Compare it with the code and with what was asked, as above, explain the new steps, and say plainly if something is missing. If no code needs to change, add `--unchanged` and say why. Sketched blocks go away: the map shows the code as it is now.
 
 **A question about the map** asks for a fact, not for code. Read the code at the call it names, then use `denest correct --request <id> …`, or `denest done <id> --note "<why the map is right>"`.
 

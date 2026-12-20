@@ -45,6 +45,7 @@ export function carryEdits(prev, next) {
       if (old.side) { n.side = true; changed = true; }
       if (old.renamedFrom != null && old.label !== n.label) { n.renamedFrom = n.label; n.label = old.label; if (old.namedBy) n.namedBy = old.namedBy; n.engine = { ...(n.engine ?? {}), named: true }; changed = true; }
       if (old.descEdited) { n.desc = old.desc; n.descEdited = true; changed = true; }
+      if (old.brief) { n.brief = old.brief; changed = true; }
       if (old.blockNotes?.length) { n.blockNotes = old.blockNotes; changed = true; }
       if (old.moved && Number.isFinite(old.x) && Number.isFinite(old.y)) places.push([n, old]);
       if (changed) carried++;

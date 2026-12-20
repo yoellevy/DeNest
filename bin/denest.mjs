@@ -25,8 +25,13 @@ const help = `denest: a local map of one flow of your code
   denest export [map]          one HTML file of a map, to share   (--out <file>)
   denest redraw [map]          draw a map again from the code as it is now
   denest refine                make a map easier to read: JSON on standard input or in --file, with
-                               {"title", "blocks": {"n3": {"name", "desc", "when"}}, "data": {"code_name": "words"}, "sections": [{"name", "desc", "blocks": ["n3", "n4"]}],
+                               {"title", "blocks": {"n3": {"name", "brief", "desc", "when"}}, "data": {"code_name": "words"}, "sections": [{"name", "brief", "desc", "blocks": ["n3", "n4"]}],
                                "side": ["n7"]}
+  denest check [map]           what on a map looks wrong, missing or unexplained, and the code to compare it with
+                               (--level sub:<block> for the inside of a block; --ok when it agrees with the code, --note "<what you checked>")
+  denest fix                   add, connect or remove what DeNest got wrong; JSON on standard input or in --file, each with the code that shows it
+                               {"add": [{"id", "name", "brief", "desc", "kind", "when", "level", "frame", "at": "path:line", "quote"}],
+                               "connect": [{"from", "to", "data", "at", "quote"}], "remove": [{"block" | "from", "to", "data", "why", "at", "quote"}]}
   denest name <block>="<name>" give functions plain names, on every map
   denest correct               say what a call really runs; checked against the code, then the map is drawn again
       --block <id> | --in <Class.method> --call <self.heads>    the call
@@ -41,8 +46,9 @@ const help = `denest: a local map of one flow of your code
 
 const options = { root: { type: 'string' }, map: { type: 'string' }, level: { type: 'string' }, out: { type: 'string' }, head: { type: 'string' }, file: { type: 'string' }, note: { type: 'string' }, block: { type: 'string' }, in: { type: 'string' }, call: { type: 'string' },
   runs: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true }, by: { type: 'string' }, said: { type: 'string' }, request: { type: 'string' },
-  unchanged: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
+  unchanged: { type: 'boolean' }, ok: { type: 'boolean' }, list: { type: 'boolean' }, forget: { type: 'string' }, help: { type: 'boolean', short: 'h' } };
 
+const lostFixes = result => result.fixesGone?.length ? [`Your earlier fixes whose code is gone were left out: ${result.fixesGone.join(', ')}`] : [];
 const home = fileURLToPath(new URL('..', import.meta.url));
 function setup() {
   const result = spawnSync('npm ci --omit=dev --ignore-scripts --no-audit --no-fund', { cwd: home, stdio: 'inherit', shell: true });
@@ -66,7 +72,7 @@ async function main() {
     return;
   }
   if (command === 'stop') return console.log(await stopServer(root) ? 'Stopped.' : 'DeNest was not running for this project.');
-  if (!['map', 'compare', 'close', 'draft', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
+  if (!['map', 'compare', 'close', 'draft', 'open', 'read', 'requests', 'export', 'done', 'redraw', 'refine', 'check', 'fix', 'name', 'correct'].includes(command)) throw Error(`There is no command "${command}". See: denest help`);
 
   const { mapText, requestText } = await import('../src/text.mjs');
   const { currentGraph, pendingRequests, pickMap } = await import('../src/map/maps.mjs');
@@ -74,7 +80,7 @@ async function main() {
   // Looking needs no server.
   if (command === 'read') {
     const { docs } = readStore(root), id = pickMap(docs, rest[0] ?? values.map), graph = currentGraph(docs, id);
-    return console.log(`Map "${docs['pipelines/' + id].title}" (${id}), version ${graph.id}. ${graph.engine?.mode === 'draft' ? `Read from ${graph.engine.sources.join(', ')} by an agent; each block quotes the file.` : 'Drawn from the code; do not add to it.'}\n${mapText(graph, values.level) || `There is no level ${values.level}`}`);
+    return console.log(`Map "${docs['pipelines/' + id].title}" (${id}), version ${graph.id}. ${graph.engine?.mode === 'draft' ? `Read from ${graph.engine.sources.join(', ')} by an agent; each block quotes the file.` : 'Drawn from the code. Where it is wrong: denest fix.'}\n${mapText(graph, values.level) || `There is no level ${values.level}`}`);
   }
   if (command === 'export') {
     const { docs } = readStore(root), { exportPage } = await import('../src/server/page.mjs'), id = pickMap(docs, rest.join(' ') || values.map), title = docs['pipelines/' + id].title;
@@ -88,6 +94,13 @@ async function main() {
   }
 
   const work = await import('../src/map/project.mjs');
+  // What to look at on a level, with the lines of code it stands for.
+  const checked = async (graph, level = 'root') => {
+    if (graph?.engine?.mode !== 'flow') return '';
+    const { checkText } = await import('../src/map/check.mjs'), { readProject } = await import('../src/map/index.mjs'), { getLevel } = await import('../src/canvas/graph.js');
+    const layer = getLevel(graph, level)?.layers?.logic, unit = layer && (await readProject(root)).graph.units.get(layer.unit ?? graph.engine.entry);
+    return checkText(graph, level, unit ? `${unit.path}:${unit.start}${unit.end ? '-' + unit.end : ''}` : null);
+  };
   if (command === 'correct' && values.list) return console.log((await work.listCorrections(root)).map(item => `${item.id} ${item.text} (${item.from === 'developer' ? 'from the developer' : 'from the agent'}, ${item.checked ? 'checked' : 'not confirmed'}${item.stale ? '; its code is gone, so it is not used' : ''})`).join('\n') || 'No corrections yet.');
   if (command === 'done' && !rest[0]) throw Error('Say which request: denest done <request>');
   const store = await connect(root), project = { root, store };
@@ -95,7 +108,7 @@ async function main() {
   if (command === 'map') {
     const drawn = await work.createMap(project, rest.join(' '));
     return console.log([`Map "${drawn.title}" (${drawn.id}): ${store.link(drawn.id)}`, drawn.summary, ...(drawn.notSeen ? [(drawn.notSeen.startsWith('Calls only') ? '' : 'Not seen: ') + drawn.notSeen] : []),
-      ...(drawn.alternatives.length ? ['Other starts that fit: ' + drawn.alternatives.join('; ')] : []), '', mapText(drawn.graph, 'root')].join('\n'));
+      ...(drawn.alternatives.length ? ['Other starts that fit: ' + drawn.alternatives.join('; ')] : []), '', mapText(drawn.graph, 'root'), '', await checked(drawn.graph)].join('\n'));
   }
   const { docs } = await store.read();
   const json = () => { try { return JSON.parse(readFileSync(values.file ?? 0, 'utf8')); } catch (error) { throw Error('Give JSON on standard input or with --file: ' + error.message); } };
@@ -124,7 +137,7 @@ async function main() {
     const result = await work.finishRequest(project, rest[0], values.note, { unchanged: values.unchanged });
     return console.log([`Done.${result.redrawn ? ` The map was drawn again from the code${result.changed ? '' : ', and its steps are the same as before'}: ${store.link(result.map)}` : ''}`,
       ...(result.stillThere?.length ? [`Still in the code, though it was marked to remove: ${result.stillThere.join(', ')}`] : []), ...(result.moved ? [result.moved] : []),
-      ...(result.redrawn ? ['', mapText(result.graph, 'root')] : [])].join('\n'));
+      ...(result.redrawn ? [...lostFixes(result), '', mapText(result.graph, 'root'), '', await checked(result.graph)] : [])].join('\n'));
   }
   const asked = values.request && pendingRequests(docs).find(item => item.id === values.request);
   if (values.request && !asked) throw Error(`There is no open request ${values.request}`);
@@ -134,7 +147,7 @@ async function main() {
     const result = await work.refresh(project, id);
     if (!result.redrawn) throw Error('This map is an overview, not one flow. Make a new one: denest map');
     if (result.draft) return console.log(`${result.gone.length ? `No longer in the file: ${result.gone.join(', ')}. Read it again and draft the flow: denest draft --map ${id}` : 'Every block is still in the file. New steps only show after denest draft --map ' + id}\n${store.link(id)}`);
-    return console.log([`Drawn again from the code${result.changed ? '' : '; its steps are the same as before'}: ${store.link(id)}`, ...(result.moved ? [result.moved] : []), '', mapText(result.graph, 'root')].join('\n'));
+    return console.log([`Drawn again from the code${result.changed ? '' : '; its steps are the same as before'}: ${store.link(id)}`, ...(result.moved ? [result.moved] : []), ...lostFixes(result), '', mapText(result.graph, 'root'), '', await checked(result.graph)].join('\n'));
   }
 
   if (command === 'open') {
@@ -142,9 +155,23 @@ async function main() {
     spawn(program, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
     return console.log(link);
   }
+  if (command === 'check') {
+    const level = values.level ?? 'root', graph = currentGraph(docs, id);
+    if (values.ok) {
+      const { checkLevel } = await import('../src/map/check.mjs');
+      if (graph.layers?.logic && checkLevel(graph.layers.logic).flow.length && !values.note) throw Error('The flow still has gaps (see denest check). Fix them, or say with --note why the code really is like that');
+      await work.reviewMap(project, id, values.note);
+      return console.log(`Marked as compared with the code: ${store.link(id)}`);
+    }
+    return console.log(await checked(graph, level) || 'Only a map of one flow drawn from code can be checked.');
+  }
+  if (command === 'fix') {
+    const { graph } = await work.fixMap(project, id, json());
+    return console.log([`Fixed, and each fix shows the code it came from: ${store.link(id)}`, '', mapText(graph, values.level ?? 'root'), '', await checked(graph, values.level ?? 'root')].join('\n'));
+  }
   if (command === 'refine') {
     const result = await work.refineMap(project, id, json());
-    return console.log(`The map reads better now: ${store.link(id)}${result.kept.length ? `\nLeft as the developer named them: ${result.kept.join(', ')}` : ''}`);
+    return console.log(`The map reads better now: ${store.link(id)}${result.kept.length ? `\nLeft as the developer named them: ${result.kept.join(', ')}` : ''}\n\n${await checked(result.graph)}`);
   }
   if (command === 'name') {
     const names = rest.map(item => { const [, block, label] = /^(\w+)=(.+)$/s.exec(item) ?? []; if (!block) throw Error('Write names as <block>="<name>", for example n3="Encode the prompt"'); return { block, label: label.trim() }; });

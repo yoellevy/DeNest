@@ -145,6 +145,29 @@ function shapeNames(expr) {
   walk(expr);
   return found.slice(0, 3);
 }
+// What a branch checks, in names and short numbers, as the Python reader records it. Never a text, except a plain
+// lowercase key compared with a field.
+function checkOf(test) {
+  if (!test) return null;
+  const name = node => ['Identifier', 'MemberExpression'].includes(node?.type) && node.name !== 'undefined' ? memberParts(node).join('.') || null : null;
+  const operand = node => node?.type === 'Literal' && typeof node.value === 'number' && String(node.value).length <= 8 ? String(node.value) : name(node);
+  if (test.type === 'AwaitExpression') return checkOf(test.argument);
+  if (test.type === 'UnaryExpression' && test.operator === '!') { const inner = checkOf(test.argument); return inner ? ['not', inner] : null; }
+  if (test.type === 'LogicalExpression' && test.operator !== '??') { const parts = [checkOf(test.left), checkOf(test.right)]; return parts.some(Boolean) ? [test.operator === '&&' ? 'and' : 'or', ...parts] : null; }
+  if (test.type === 'BinaryExpression') {
+    const same = ['==', '==='].includes(test.operator), other = ['!=', '!=='].includes(test.operator), left = operand(test.left), right = operand(test.right);
+    if (same || other) {
+      const empty = node => (node.type === 'Literal' && node.value === null && !node.regex) || (node.type === 'Identifier' && node.name === 'undefined');
+      const found = left && empty(test.right) ? ['none', left] : test.left.type === 'MemberExpression' && left && test.right.type === 'Literal' && /^[a-z][a-z0-9_]{0,39}$/.test(String(test.right.value)) && typeof test.right.value === 'string' ? ['eq', left, [test.right.value]] : null;
+      if (found) return other ? ['not', found] : found;
+      return left && right ? ['cmp', left, same ? '=' : '!=', right] : null;
+    }
+    return ['<', '<=', '>', '>='].includes(test.operator) && left && right ? ['cmp', left, test.operator, right] : null;
+  }
+  if (test.type === 'CallExpression') { const called = memberChain(test.callee).join('.'); return called && !called.includes('()') ? ['call', called] : null; }
+  const found = name(test);
+  return found ? ['on', found] : null;
+}
 // Data: for each call, the names it reads and writes (locals, this.field, a local's field). Names only.
 // '@ID' is the result of call ID used by another call or step; '~x' means the call changes x in place.
 const skipKeys = new Set(['type', 'start', 'end', 'loc', 'range']);
@@ -236,8 +259,8 @@ function dataFlow(fnNode, callRel) {
   const withIo = items => items.flatMap(item => {
     if (typeof item === 'string') return io.has(item) ? [item, ['io', item, ...io.get(item)]] : [item];
     switch (item[0]) {
-      case 'if': return [['if', item[1], item[2].map(withIo), item[3]]];
-      case 'loop': return [['loop', item[1], item[2], withIo(item[3])]];
+      case 'if': return [['if', item[1], item[2].map(withIo), ...item.slice(3)]];
+      case 'loop': return [['loop', item[1], item[2], withIo(item[3]), ...item.slice(4)]];
       case 'try': return [['try', withIo(item[1]), item[2].map(withIo)]];
       case 'par': return [['par', withIo(item[1])]];
       case 'cb': return [['cb', item[1], withIo(item[2])], ...(io.has(item[1]) ? [['io', item[1], ...io.get(item[1])]] : [])];
@@ -256,7 +279,11 @@ function functionShapes(symbols, callRel) {
         const head = expr(current.test ?? current.left, inCallback);
         const arms = current.type === 'ConditionalExpression' ? [expr(current.consequent, inCallback), expr(current.alternate, inCallback)] : [expr(current.right, inCallback), []];
         items.push(...head);
-        if (arms.some(arm => arm.length)) items.push(['if', shapeNames(current.test ?? current.left), arms, ['if', 'else']]);
+        if (arms.some(arm => arm.length)) {
+          // a || b runs b when a does not hold.
+          const check = checkOf(current.test ?? current.left);
+          items.push(['if', shapeNames(current.test ?? current.left), arms, ['if', 'else'], [current.operator === '||' && check ? ['not', check] : check, null]]);
+        }
         return;
       }
       if (current.type === 'CallExpression' || current.type === 'NewExpression') {
@@ -296,17 +323,17 @@ function functionShapes(symbols, callRel) {
   const plainStatement = (node, inCallback) => {
     switch (node.type) {
       case 'IfStatement': {
-        const head = [], arms = [], labels = [], names = [];
+        const head = [], arms = [], labels = [], names = [], checks = [];
         let cursor = node, first = true;
         while (cursor?.type === 'IfStatement') {
           head.push(...expr(cursor.test, inCallback));
           names.push(...shapeNames(cursor.test).filter(name => !names.includes(name)));
           arms.push(cursor.consequent.type === 'BlockStatement' ? block(cursor.consequent.body, inCallback) : statement(cursor.consequent, inCallback));
-          labels.push(first ? 'if' : 'elif'); first = false;
+          labels.push(first ? 'if' : 'elif'); checks.push(checkOf(cursor.test)); first = false;
           cursor = cursor.alternate;
         }
         arms.push(cursor ? statement(cursor, inCallback) : []); labels.push('else');
-        return [...head, ...(arms.some(arm => arm.length) ? [['if', names.slice(0, 3), arms, labels]] : [])];
+        return [...head, ...(arms.some(arm => arm.length) ? [['if', names.slice(0, 3), arms, labels, [...checks, null]]] : [])];
       }
       case 'SwitchStatement': {
         const arms = node.cases.map(item => block(item.consequent, inCallback));
@@ -316,7 +343,7 @@ function functionShapes(symbols, callRel) {
         const head = node.type === 'ForOfStatement' || node.type === 'ForInStatement' ? expr(node.right, inCallback) : node.type === 'ForStatement' ? expr(node.init, inCallback) : [];
         const body = [...(node.test ? expr(node.test, inCallback) : []), ...statement(node.body, inCallback)];
         if (body.length && (node.type === 'ForOfStatement' || node.type === 'ForInStatement')) body.unshift(...flow.forEach(node));
-        return [...head, ...(body.length ? [['loop', /While/.test(node.type) ? 'while' : 'for', shapeNames(node.right ?? node.test).slice(0, node.right ? 1 : 3), body]] : [])];
+        return [...head, ...(body.length ? [['loop', /While/.test(node.type) ? 'while' : 'for', shapeNames(node.right ?? node.test).slice(0, node.right ? 1 : 3), body, ...(/While/.test(node.type) ? [checkOf(node.test)] : [])]] : [])];
       }
       case 'TryStatement': {
         const body = block(node.block.body, inCallback), handler = node.handler ? block(node.handler.body.body, inCallback) : [];
@@ -327,7 +354,11 @@ function functionShapes(symbols, callRel) {
       case 'BlockStatement': return block(node.body, inCallback);
       case 'LabeledStatement': return statement(node.body, inCallback);
       case 'FunctionDeclaration': case 'ClassDeclaration': return [];
-      default: return expr(node, inCallback);
+      default: {
+        // yield hands a value out and goes on: a result, given piece by piece.
+        const value = node.type === 'ExpressionStatement' ? node.expression : node.type === 'VariableDeclaration' ? node.declarations[0]?.init : null;
+        return [...expr(node, inCallback), ...(value?.type === 'YieldExpression' && !inCallback ? [['yield', value.argument ? flow.readsOf(value.argument) : []]] : [])];
+      }
     }
   };
   const shapes = new Map();

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { spawnSync } from 'node:child_process';
+import { deflateSync } from 'node:zlib';
 import { stableId } from './schema.mjs';
 import { JavaScriptAdapter } from './javascript-adapter.mjs';
 
@@ -64,6 +65,7 @@ export class LogicManifestAdapter extends StructureAdapter {
 
 // Parse source as data in an isolated interpreter. Emit names, structure and locations only: never code text or
 // string values. Many files go through one interpreter run.
+let packed=null;
 const pythonIndex=String.raw`
 import ast
 import json
@@ -404,6 +406,26 @@ def index(source):
             kinds = [(dotted(kind) or '').split('.')[-1] for kind in kinds]
             return ['is', name, kinds[:8]] if name and all(kinds) else None
         if isinstance(test, ast.Compare) and len(test.ops) == 1:
+            return check_compare(test) or compared(test)
+        if isinstance(test, ast.Call) and dotted(test.func):
+            return ['call', dotted(test.func)]
+        name = dotted(test)
+        return ['on', name] if name else None
+
+    def operand(node):
+        # One side of a comparison: a name, a short number, or len(name). Never a text.
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float) and len(str(node.value)) <= 8:
+            return str(node.value)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'len' and len(node.args) == 1 and dotted(node.args[0]):
+            return 'len(' + dotted(node.args[0]) + ')'
+        return dotted(node)
+
+    def compared(test):
+        signs = {ast.Lt: '<', ast.LtE: '<=', ast.Gt: '>', ast.GtE: '>=', ast.Eq: '=', ast.NotEq: '!=', ast.Is: '=', ast.IsNot: '!=', ast.In: 'in', ast.NotIn: 'not in'}
+        left, right = operand(test.left), operand(test.comparators[0])
+        return ['cmp', left, signs[type(test.ops[0])], right] if left and right else None
+
+    def check_compare(test):
             op, left, right = test.ops[0], test.left, test.comparators[0]
             if isinstance(right, ast.Constant) and right.value is None and isinstance(op, (ast.Is, ast.IsNot, ast.Eq, ast.NotEq)):
                 name = dotted(left)
@@ -427,8 +449,6 @@ def index(source):
                     found = ['has', dotted(right), [key]] if key else None
                 return ['not', found] if found and isinstance(op, ast.NotIn) else found
             return None
-        name = dotted(test)
-        return ['on', name] if name else None
 
     def expr_items(expr):
         items = []
@@ -601,7 +621,7 @@ def index(source):
             return expr_items(node.iter) + ([['loop', 'for', names_of(node.iter)[:1], each + body]] if body else [])
         if isinstance(node, ast.While):
             body = expr_items(node.test) + block(node.body)
-            return [['loop', 'while', names_of(node.test), body]] if body else []
+            return [['loop', 'while', names_of(node.test), body, check_of(node.test)]] if body else []
         if isinstance(node, (ast.With, ast.AsyncWith)):
             head = []
             for item in node.items:
@@ -622,7 +642,9 @@ def index(source):
             return expr_items(node.subject) + ([['if', names_of(node.subject), arms, ['case'] * len(arms)]] if any(arms) else [])
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             return []
-        return expr_items(node)
+        # yield hands a value out and goes on: a result, given piece by piece.
+        value = getattr(node, 'value', None) if isinstance(node, (ast.Expr, ast.Assign, ast.AnnAssign)) else None
+        return expr_items(node) + ([['yield', reads_of(value.value)]] if isinstance(value, (ast.Yield, ast.YieldFrom)) else [])
 
     def with_io(items):
         # Each call number is followed by its data: ['io', call, reads, writes].
@@ -635,7 +657,7 @@ def index(source):
             elif item[0] == 'if':
                 result.append(['if', item[1], [with_io(arm) for arm in item[2]], *item[3:]])
             elif item[0] == 'loop':
-                result.append(['loop', item[1], item[2], with_io(item[3])])
+                result.append(['loop', item[1], item[2], with_io(item[3]), *item[4:]])
             elif item[0] == 'try':
                 result.append(['try', with_io(item[1]), [with_io(arm) for arm in item[2]]])
             elif item[0] == 'par':
@@ -687,12 +709,13 @@ export function shapeIds(items, call, key = value => value) {
     if (typeof item === 'number' || typeof item === 'string') { const id = call(item); return id === undefined || id === null ? [] : [id]; }
     switch (item[0]) {
       case 'if': return [['if', item[1], item[2].map(seq), ...item.slice(3)]];
-      case 'loop': return [['loop', item[1], item[2], seq(item[3])]];
+      case 'loop': return [['loop', item[1], item[2], seq(item[3]), ...item.slice(4)]];
       case 'try': return [['try', seq(item[1]), item[2].map(seq)]];
       case 'par': return [['par', seq(item[1])]];
       case 'cb': { const id = call(item[1]); return [['cb', id ?? -1, seq(item[2])]]; }
       case 'io': { const id = call(item[1]); return [['io', id ?? -1, data(item[2]), data(item[3])]]; }
       case 'op': return [['op', data(item[1]), data(item[2])]];
+      case 'yield': return [['yield', data(item[1])]];
       case 'ret': return [item.length > 1 ? ['ret', data(item[1])] : ['ret']];
       default: return [item];
     }
@@ -721,7 +744,9 @@ export class PythonAdapter extends StructureAdapter {
     const candidates=this.executable?[this.executable]:process.platform==='win32'?['py','python','python3']:['python3','python'];
     let parsed;
     for(const executable of candidates) {
-      const args=[...(executable==='py'?['-3']:[]),'-I','-S','-c',pythonIndex];
+      // Packed: Windows allows about 32,000 characters on a command line.
+      packed??=deflateSync(pythonIndex).toString('base64');
+      const args=[...(executable==='py'?['-3']:[]),'-I','-S','-c','import sys,zlib,base64;exec(zlib.decompress(base64.b64decode(sys.argv[1])))',packed];
       parsed=spawnSync(executable,args,{input:Buffer.from(JSON.stringify(sources)),encoding:'utf8',timeout,maxBuffer:256_000_000,windowsHide:true});
       if(parsed.status===0){this.executable=executable;break;}
       if(this.executable||parsed.error?.code==='ETIMEDOUT')break;

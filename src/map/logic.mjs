@@ -17,7 +17,7 @@ const baseOf = name => plain(name).split('.')[0];
 const updateMethods = new Set(['backward', 'step', 'clip_grad_norm_']);
 // Calls that reshape, move or combine data rather than being a step: built-ins, methods of plain values and math.
 const dataMethods = new Set(('len int str float bool list dict tuple set enumerate zip sorted reversed map filter getattr hasattr setattr ' +
-  'isinstance type open iter next any all round id hash vars super property staticmethod classmethod ' +
+  'isinstance type open iter next aiter anext __iter__ __next__ __aiter__ __anext__ any all round id hash vars super property staticmethod classmethod ' +
   'String Number Boolean Array Object JSON Math Date Map Set Promise Symbol BigInt RegExp URL URLSearchParams Buffer ' +
   'keys values entries items append extend insert pop remove clear update get setdefault copy format split rsplit strip lstrip rstrip ' +
   'join replace startswith endswith lower upper encode decode view reshape permute transpose unsqueeze squeeze flatten unflatten ' +
@@ -33,11 +33,17 @@ const sideMethods = new Set(('eval train zero_grad requires_grad_ set_epoch wait
   'empty_cache manual_seed seed set_seed gc collect').split(' '));
 const sideWork = /(?:^|[._])(?:log|logs|logger|logging|print|tqdm|wandb|tensorboard|writer|timer|timedelta|perf_counter|time|tic|toc|debug|info|warn|warning)(?:$|[._])|LogBuffer|^(?:DebugUnderflowOverflow)$/i;
 const isError = name => /(?:Error|Exception)$/.test(lastName(name));
+// A function of the project itself is only left out when it is plainly logging; warn() or info() may be a step.
+const ownSideWork = /(?:^|[._])(?:log(?!_(?:in|out))|logs|logger|logging|print|tqdm|wandb|tensorboard|perf_counter|tic|toc|debug)(?:$|[._])/i;
+// Calls that end the flow where they stand, like an error.
+const endsFlow = /^(?:sys\.exit|os\._exit|exit|quit|process\.exit|(?:flask|werkzeug\.exceptions)\.abort|(?:[\w.]*\.)?(?:context|ctx|servicer_context)\.abort(?:_with_status)?)$/;
 // File writes beside the data (json.dump of a cache) and timer variables are side work too.
 const sideCalls = /^(?:py:)?(?:json|pickle|yaml|csv)[.#](?:dump|dumps)$|(?:^|\.)(?:dump_json|write_json)$/;
 const timerName = /(?:^|_)(?:time|tic|toc|elapsed|duration|timer)(?:_|$)/;
 
-// What a branch checks, as the reader recorded it, in words: 'name = psd', 'head is RayHead', 'no prev_bev'.
+const opposite = { '<': '≥', '<=': '>', '>': '≤', '>=': '<', '=': '≠', '!=': '=', in: 'not in', 'not in': 'in' }, signs = { '<=': '≤', '>=': '≥', '!=': '≠' };
+const sign = (op, not) => not ? opposite[op] : signs[op] ?? op;
+// What a branch checks, as the reader recorded it, in words: 'name = psd', 'head is RayHead', 'no prev_bev', 'open ≥ limit'.
 const checkText = (check, not = false) => {
   if (!Array.isArray(check)) return '';
   const [kind, name, values] = check;
@@ -46,11 +52,12 @@ const checkText = (check, not = false) => {
     const parts = check.slice(1).map(part => checkText(part, not));
     return parts.every(Boolean) ? parts.join((kind === 'and') !== not ? ' and ' : ' or ') : '';
   }
-  const what = shown(name), list = (values ?? []).join(' or ');
+  const what = shown(name), list = Array.isArray(values) ? values.join(' or ') : '';
   return kind === 'is' ? `${what} is ${not ? 'not ' : ''}${list}` : kind === 'eq' ? `${what} ${not ? '≠' : '='} ${list}` : kind === 'has' ? `${what} ${not ? 'has no' : 'has'} ${list}`
+    : kind === 'cmp' ? `${what} ${sign(values, not)} ${shown(check[3])}` : kind === 'call' ? `${not ? 'not ' : ''}${what}()`
     : kind === 'none' ? (not ? `${what} is given` : `no ${what}`) : kind === 'on' ? (not ? `not ${what}` : what) : '';
 };
-const checkNames = check => !Array.isArray(check) ? [] : check[0] === 'not' ? checkNames(check[1]) : check[0] === 'and' || check[0] === 'or' ? check.slice(1).flatMap(checkNames) : [check[1]];
+const checkNames = check => !Array.isArray(check) ? [] : check[0] === 'cmp' ? [check[1], check[3]].map(name => name.replace(/^len\((.+)\)$/, '$1')).filter(name => !/^-?[\d.]/.test(name)) : check[0] === 'not' ? checkNames(check[1]) : check[0] === 'and' || check[0] === 'or' ? check.slice(1).flatMap(checkNames) : [check[1]];
 // Whether a check is true for one held item: true, false, or null when that cannot be known from the code.
 const checkItem = (check, item, held) => {
   if (!Array.isArray(check)) return null;
@@ -71,9 +78,12 @@ export function logicFloor(graph, rootId, options) {
   const shape = options.items ?? info?.facts.shapes?.[root?.symbol];
   if (!shape) return null;
   const level = { nodes: [], edges: [], groups: [] }, readsOf = new Map(), order = new Map(), notShown = new Set(), regions = [];
+  // Where each block stands: the arms of ifs, tries and parallel work around it, to know what can follow what.
+  const trail = [], trails = new Map(), stops = new Set();
   const node = fields => {
     const id = builder.nodeId();
     level.nodes.push({ id, kind: 'step', desc: '', ...fields, label: String(fields.label).slice(0, 60) });
+    trails.set(id, [...trail]);
     order.set(id, order.size);
     return id;
   };
@@ -171,7 +181,7 @@ export function logicFloor(graph, rootId, options) {
     if (!isTemp(name)) pending.push({ id, name });
   };
 
-  let result = null, failure = null;
+  let result = null, failure = null, stream = false;
   const early = new Set();
   const resultNode = () => result ??= node({ label: 'result', kind: 'result', desc: `What ${root.qname} gives back.` });
   const failureNode = () => failure ??= node({ label: 'error', kind: 'error', desc: 'Every way this can fail ends here.' });
@@ -219,7 +229,8 @@ export function logicFloor(graph, rootId, options) {
         : { label: only.name, kind: 'library', library: only.library, desc: `Hands work to ${only.library}.` };
     }
     const method = lastName(call.target), target = String(call.target ?? '').replace(/^local:/, '');
-    if (isError(target) || sideMethods.has(method) || sideWork.test(target.replace(/#/g, '.')) || sideCalls.test(target)) return null;
+    const ours = call.to.some(t => t !== rootId);
+    if (isError(target) || (sideMethods.has(method) && !(ours && !target.includes('.'))) || (!ours && sideWork.test(target.replace(/#/g, '.'))) || sideCalls.test(target)) return null;
     // Small helpers count here: one that makes data (new_state()) is where that data comes from.
     const targets = call.to.filter(t => t !== rootId);
     // Calling a bare name (model(x)) cannot run some class's method found by name: that is an object call.
@@ -229,7 +240,7 @@ export function logicFloor(graph, rootId, options) {
     });
     if (targets.length && !bareGuess) {
       const unit = graph.units.get(targets[0]), likely = call.confidence !== 'proven' || targets.length > 1;
-      if (sideWork.test(unit.qname)) return null;
+      if (ownSideWork.test(unit.qname)) { notShown.add(label(unit)); return null; }
       const name = unit.name === '__init__' || unit.name === 'constructor' ? 'create ' + (unit.qname.split('.').at(-2) ?? unit.name) : label(unit);
       return { label: name, room: targets[0], ref: `${unit.path}:${unit.start}`, engine: { unit: targets[0] }, ...(likely ? { uncertain: true } : {}),
         desc: targets.length > 1 ? 'One of: ' + targets.map(t => graph.units.get(t).qname).join(', ') : `Runs ${unit.qname}.` };
@@ -245,11 +256,17 @@ export function logicFloor(graph, rootId, options) {
     return null;
   };
 
-  const callStep = (defs, index, allReads, writes, when) => {
+  // Whether a project function changes the object it belongs to.
+  const changesItself = id => {
+    const unit = graph.units.get(id), walk = value => Array.isArray(value) && (isData(value) ? (value[0] === 'io' ? value[3] : value[2]).some(name => isState(plain(name))) : value.some(walk));
+    return !!unit && walk(graph.files.get(unit.path)?.facts.shapes?.[unit.symbol]);
+  };
+  const callStep = (defs, index, allReads, allWrites, when, ending = false) => {
     // A value is this flow's own when a step made it, here or (inside a part of a function) one level up.
     const own = base => [...(defs.get(base) ?? [])].some(p => !p.startsWith('input:')) ||
       (!defs.has(base) && !!outer?.defs && [...(lookup(outer.defs, base) ?? [])].some(p => !String(p).startsWith('input:')));
-    const fields = index === -1 ? null : classify(index, own);
+    const fields = index === -1 ? null : classify(index, own) ?? (ending ? { label: shown(String(info.calls.get(index).target)), kind: 'component', desc: '' } : null);
+    if (ending) Object.assign(fields, { kind: 'step', desc: 'Stops the flow here: nothing after it runs.' });
     // Context (config, a device) is not data; neither is the object a call is made on when nothing here made it.
     const callee = fields ? baseOf(String(info.calls.get(index)?.target ?? '').replace(/^local:/, '').replace(/^py:[^#]*#/, '')) : null;
     // A local function passed in (jvp(model_wrapper, …)) is not data: the block opens into it.
@@ -259,9 +276,18 @@ export function logicFloor(graph, rootId, options) {
       if (context.has(baseOf(name)) && !lookup(defs, name)?.size) { notShown.add(baseOf(name)); return false; }
       return !(callee && baseOf(name) === callee && !own(callee));
     });
+    // open.start() changes what a step here made. On an object that came from outside, a call counts as changing it only
+    // when it is known to, or is handed something a step made; else the next user would seem to get its data from here.
+    const changes = name => {
+      if (!fields || !name.startsWith('~') || own(baseOf(name)) || isState(plain(name))) return true;
+      const call = info.calls.get(index), ran = (call?.to ?? []).filter(id => graph.units.has(id));
+      return ran.length ? ran.some(changesItself) : updateMethods.has(lastName(call?.target ?? '')) || reads.some(read => [...(lookup(defs, read) ?? [])].some(p => !String(p).startsWith('input:')));
+    };
+    const writes = ending ? [] : allWrites.filter(changes);
     if (passed && fields && !fields.room) Object.assign(fields, { via: passed, label: `${fields.label} (${graph.units.get(passed).name})`,
       desc: `${fields.desc} Runs ${graph.units.get(passed).qname}, which is passed in.` });
-    if (!fields || (!reads.length && !writes.some(w => !isTemp(w)) && fields.kind === 'component')) {
+    if (!fields || (!ending && !reads.length && !writes.some(w => !isTemp(w)) && fields.kind === 'component')) {
+      if (fields) notShown.add(fields.label);
       // Pass-through: what it writes comes from whatever produced what it read.
       const producers = new Set();
       for (const name of reads) {
@@ -366,7 +392,7 @@ export function logicFloor(graph, rootId, options) {
     const visit = items => {
       for (const item of paired(items)) {
         const callee = item.call !== undefined && item.call !== -1 ? baseOf(String(info.calls?.get(item.call)?.target ?? '').replace(/^local:/, '').replace(/^py:[^#]*#/, '')) : null;
-        const all = (item.call !== undefined ? item.reads : item[0] === 'op' ? item[1] : item[0] === 'ret' ? item[1] ?? [] : []).filter(name => !context.has(baseOf(name)));
+        const all = (item.call !== undefined ? item.reads : item[0] === 'op' ? item[1] : ['ret', 'yield'].includes(item[0]) ? item[1] ?? [] : []).filter(name => !context.has(baseOf(name)));
         const r = all.filter(name => baseOf(name) !== callee);
         // The object a method is called on: data only when a step made it (null_caption_embs.repeat()), decided below.
         for (const name of all) if (baseOf(name) === callee && !isTemp(name) && !isState(name) && !written.has(baseOf(name)) && !receivers.includes(plain(name))) receivers.push(plain(name));
@@ -389,6 +415,9 @@ export function logicFloor(graph, rootId, options) {
     regions.push({ id, list: whole ?? list, defs: copy(defs), checks: [...around_] });
     readsOf.set(id, reads);
     for (const name of reads) read(defs, id, name);
+    // A part that gives the result, or part of it, leads to the end of the flow.
+    const gives = items => paired(items).some(item => item.call === undefined && (item[0] === 'yield' || (item[0] === 'ret' && item[1]?.length)) || (item.call === undefined && inner(item).some(gives)));
+    if (gives(list)) edge(id, resultNode(), '');
     // A part may write a name on some of its paths only, so the old value may still be there after it.
     for (const name of writes) write(defs, name, [id], true);
     return id;
@@ -435,7 +464,9 @@ export function logicFloor(graph, rootId, options) {
     for (const item of paired(items)) {
       const before = level.nodes.length;
       if (item.call !== undefined) {
-        callStep(defs, item.call, item.reads, item.writes, when);
+        const ending = item.call !== -1 && !info.calls.get(item.call)?.to?.length && endsFlow.test(String(info.calls.get(item.call)?.target ?? '').replace(/^(?:local|py):/, '').replace('#', '.'));
+        const made = callStep(defs, item.call, item.reads, item.writes, when, ending);
+        if (ending) { stops.add(made); edge(made, failureNode(), '', 'fail', { condition: cond?.text ?? '' }); return false; }
         if (item.body && !run(item.body, defs, when, cond, 'callback')) return false;
         continue;
       }
@@ -448,6 +479,12 @@ export function logicFloor(graph, rootId, options) {
           else if (cond?.text && !options.items) early.add(cond.text.replace(/^(?:else if|if) /, ''));
           return false;
         }
+        case 'yield': {
+          const end = resultNode();
+          if (!stream) { stream = true; level.nodes.find(n => n.id === end).desc = `What ${root.qname} gives back, piece by piece while it runs.`; }
+          for (const name of item[1] ?? []) read(defs, end, name);
+          break;
+        }
         case 'raise': {
           const end = failureNode(), deciders = cond ? cond.names.flatMap(n => [...(lookup(defs, n) ?? [])]).filter(p => !p.startsWith('input:')) : [];
           const from = deciders.length ? deciders : level.nodes.slice(0, before).filter(n => n.kind !== 'error' && n.kind !== 'result').slice(-1).map(n => n.id);
@@ -457,13 +494,16 @@ export function logicFloor(graph, rootId, options) {
         case 'if': {
           const names = item[1] ?? [], out = new Map(), labels = item[3] ?? [], checks = item[4] ?? [];
           let continues = false;
-          const paths = [], arms = [];
+          const paths = [], arms = [], choice = {};
           item[2].forEach((arm, i) => {
             const said = labels[i] === 'one' ? checks[i] : checkText(checks[i]);
-            const text = labels[i] === 'one' ? said : labels[i] === 'else' ? 'otherwise' : `${labels[i] === 'case' ? 'case' : labels[i] === 'elif' ? 'else if' : 'if'} ${said || names.map(shown).join(', ')}`.trim();
+            const text = labels[i] === 'one' ? said : labels[i] === 'else' ? 'otherwise' : `${labels[i] === 'case' ? 'case' : labels[i] === 'elif' ? 'else if' : 'if'} ${said || (labels[i] === 'case' ? names.map(shown).join(', ') : names.length ? `… (${names.map(shown).join(', ')})` : '…')}`.trim();
             const armDefs = copy(defs), from = level.nodes.length, depthBefore = around_.length;
             if (labels[i] !== 'one') around_.push(...checks.slice(0, i).filter(Boolean).map(check => [check, false]), ...(checks[i] ? [[checks[i], true]] : []));
+            const here = { of: choice };
+            trail.push(here);
             const goesOn = run(arm, armDefs, text, { names, text }, text);
+            trail.pop(); here.ends = !goesOn;
             around_.length = depthBefore;
             if (goesOn) { paths.push(armDefs); continues = true; }
             arms.push({ text, members: level.nodes.slice(from).map(n => n.id) });
@@ -487,12 +527,13 @@ export function logicFloor(graph, rootId, options) {
           // Adding to the same list (items.append with no reset first) does, so that still goes around.
           const once = item[1] === 'each' || (item[1] === 'for' && info.facts.lang === 'python');
           const reset = new Set(once ? (item[2] ?? []).map(baseOf).filter(name => firstWrite(item[3], name) === 'new') : []);
-          const what = (item[2] ?? []).map(shown).join(', ');
+          const what = checkText(item[4]) || (item[2] ?? []).map(shown).join(', ');
           const title = item[1] === 'while' ? (what ? `↻ while ${what}` : '↻ repeats') : what ? `↻ for each ${what}` : '↻ for each item';
           const round = {};
           for (const key of [...defs.keys()]) if (!key.startsWith('old:')) defs.set('old:' + key, new Set([...(defs.get('old:' + key) ?? []), round]));
           run(item[3], defs, when, cond, title.replace(/^↻ /, ''), [item]);
-          const members = level.nodes.slice(first).map(n => n.id), inLoop = new Set(members);
+          // A result given piece by piece belongs to the whole flow, not to the loop that fills it.
+          const members = level.nodes.slice(first).map(n => n.id).filter(id => !(stream && id === result)), inLoop = new Set(members);
           if (members.length) {
             // A value a later step of the loop writes and an earlier one reads goes around again.
             for (const id of members) for (const name of readsOf.get(id) ?? []) {
@@ -518,10 +559,18 @@ export function logicFloor(graph, rootId, options) {
           break;
         }
         case 'try': {
-          const startDefs = copy(defs), from = level.nodes.length, ok = run(item[1], defs, when, cond, 'try'), arms = [{ text: 'tries', members: level.nodes.slice(from).map(n => n.id) }];
+          const startDefs = copy(defs), from = level.nodes.length, choice = {}, body = { of: choice };
+          trail.push(body);
+          const ok = run(item[1], defs, when, cond, 'try');
+          trail.pop(); body.ends = !ok;
+          const arms = [{ text: 'tries', members: level.nodes.slice(from).map(n => n.id) }];
           for (const handler of item[2]) {
             const h = copy(startDefs), start = level.nodes.length;
-            if (run(handler, h, 'if it fails', cond, 'if it fails')) merge(defs, h);
+            const here = { of: choice };
+            trail.push(here);
+            const goesOn = run(handler, h, 'if it fails', cond, 'if it fails');
+            trail.pop(); here.ends = !goesOn;
+            if (goesOn) merge(defs, h);
             arms.push({ text: 'if it fails', members: level.nodes.slice(start).map(n => n.id) });
           }
           branchGroups(arms, 'may fail', 'try');
@@ -530,7 +579,9 @@ export function logicFloor(graph, rootId, options) {
         }
         case 'par': {
           const first = level.nodes.length;
+          trail.push({ together: true });
           run(item[1], defs, when, cond, 'together');
+          trail.pop();
           const members = level.nodes.slice(first).map(n => n.id);
           if (members.length > 1) level.groups.push({ id: builder.groupId(), kind: 'together', label: '∥ runs together', members, desc: 'These steps run at the same time.' });
           break;
@@ -618,10 +669,45 @@ export function logicFloor(graph, rootId, options) {
   }
   // Blocks with no data in or out are side work: left out and listed.
   const linked = new Set(level.edges.flatMap(e => [e.from, e.to]));
-  const dropped = new Set(level.nodes.filter(n => !linked.has(n.id) && n.kind !== 'result' && !(options.choice && n.kind !== 'input')).map(n => n.id));
+  // The project's own functions are steps even when no data shows them in place, while the level stays readable.
+  let room = maxBlocks + 2 - linked.size;
+  const dropped = new Set(level.nodes.filter(n => !linked.has(n.id) && n.kind !== 'result' && !(options.choice && n.kind !== 'input') && !((n.room || n.kind === 'region') && room-- > 0)).map(n => n.id));
   for (const n of level.nodes) if (dropped.has(n.id)) notShown.add(n.label);
   level.nodes = level.nodes.filter(n => !dropped.has(n.id));
   for (const g of level.groups) g.members = g.members.filter(m => !dropped.has(m));
+  // Order: a step whose data leads nowhere, or that nothing leads to, is joined to the step after or before it, so the
+  // flow can be followed from start to end. Never between two paths of one choice, or work that runs together.
+  if (!options.choice) {
+    const steps = level.nodes.filter(n => !['input', 'result', 'error', 'store'].includes(n.kind)).sort((a, b) => order.get(a.id) - order.get(b.id)), at = n => trails.get(n.id) ?? [];
+    const apart = (a, b) => at(a).some(x => at(b).some(y => x.together ? x === y : x.of === y.of && x !== y));
+    const follows = (a, b) => !apart(a, b) && at(a).every(arm => !arm.ends || at(b).includes(arm));
+    const leads = e => !['loop', 'state', 'fail'].includes(e.kind);
+    // A flow that gives nothing back still has an end.
+    if (levelKey === 'root' && !result && steps.length > 1 && steps.some(n => !at(n).some(arm => arm.ends))) {
+      const end = resultNode();
+      Object.assign(level.nodes.find(n => n.id === end), { label: 'done', desc: `${root.qname} is finished here. It gives nothing back.` });
+    }
+    steps.forEach((n, i) => {
+      if (stops.has(n.id) || level.edges.some(e => e.from === n.id && leads(e))) return;
+      const later = steps.slice(i + 1).filter(m => follows(n, m)), next = later[0];
+      // The next step may be a way out that only sometimes runs: the usual way on is shown too.
+      const usual = later.find(m => !at(m).some(arm => arm.ends && !at(n).includes(arm)));
+      if (next) edge(n.id, next.id, '', 'order');
+      if (usual && usual !== next) edge(n.id, usual.id, '', 'order');
+      // A choice right after it: the first step of each path.
+      const path = next && at(next).find(arm => arm.of && !at(n).includes(arm)), seen = new Set([path]);
+      if (path) for (const m of later) {
+        const other = at(m).find(arm => arm.of === path.of);
+        if (other && !seen.has(other)) { seen.add(other); edge(n.id, m.id, '', 'order'); }
+      }
+      if (!usual && result && !at(n).some(arm => arm.ends)) edge(n.id, result, '', 'order');
+    });
+    steps.forEach((n, i) => {
+      if (!i || n.kind === 'library' || level.edges.some(e => e.to === n.id && e.kind !== 'loop')) return;
+      const before = steps.slice(0, i).reverse().find(m => follows(m, n));
+      if (before) edge(before.id, n.id, '', 'order');
+    });
+  }
   level.groups = level.groups.filter(g => g.members.length);
   for (const g of level.groups.filter(g => g.kind === 'branch' || g.kind === 'try')) if (g.members.length < 2) g.dropped = true;
   level.groups = level.groups.filter(g => !g.dropped && !(g.kind === 'path' && (level.groups.some(p => p.id === g.parent && p.dropped) || (!g.parent && g.members.length < 2) || (g.parent && !level.groups.some(p => p.id === g.parent)))));

@@ -9,7 +9,7 @@ import { listFiles, boundedRead } from './scanner.mjs';
 import { moduleResolver } from './module-paths.mjs';
 import { hash } from './schema.mjs';
 
-export const factsFormat = 11;
+export const factsFormat = 12;
 const operationKinds = new Set(['branch','loop','return','await','writes','checks']);
 const skippedKinds = new Set(['artifact','directory','operation']);
 

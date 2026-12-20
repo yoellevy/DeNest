@@ -8,7 +8,7 @@ let elk = null;
 const engine = () => elk ??= new (require('elkjs/lib/elk.bundled.js'))();
 
 const round = value => Math.round(value * 10) / 10;
-export const blockSize = node => node.kind === 'folded' ? { w: 230, h: 64 } : ['input', 'portal', 'result', 'error'].includes(node.kind) ? { w: 180, h: 44 } : { w: 210, h: 60 };
+export const blockSize = node => node.kind === 'folded' ? { w: 230, h: 64 } : ['input', 'portal', 'result', 'error'].includes(node.kind) ? { w: 180, h: 44 } : node.brief ? { w: 250, h: 84 } : { w: 210, h: 60 };
 
 export async function layoutLevel(layer) {
   const groups = [...(layer.groups ?? [])].sort((a, b) => a.members.length - b.members.length);

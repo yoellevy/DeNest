@@ -6,6 +6,12 @@ import { searchItems, searchCanvas } from './search.js';
 import { animateMark } from './mark.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// A short text on at most two lines, cut between words.
+const twoLines = (text, width) => {
+  const words = String(text).split(' '), lines = [''];
+  for (const word of words) { const line = lines.at(-1); if (!line || (line + ' ' + word).length <= width) lines[lines.length - 1] = line ? line + ' ' + word : word; else lines.push(word); }
+  return lines.length < 3 ? lines : [lines[0], clip(lines.slice(1).join(' '), width)];
+};
 const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
 const round = (v) => Math.round(v);
 const ICON_PATHS = {
@@ -116,6 +122,8 @@ const SVG_CSS = `
 .logic-edge.kind-state .line { stroke: var(--muted); stroke-dasharray: 6 5; }
 .logic-edge.kind-cross .line { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 1.5 5; stroke-linecap: round; }
 .logic-edge.kind-loop .line { stroke: var(--accent); stroke-dasharray: 7 5; }
+.logic-edge.kind-order .line { stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 2 4; }
+.node .sub.brief { font-size: 12px; }
 .logic-edge.kind-fail .line { stroke: var(--removed); stroke-dasharray: 5 4; }
 .logic-edge.hot .line { stroke: var(--accent); stroke-width: 2.6; }
 .logic-edge { cursor: pointer; }
@@ -792,7 +800,7 @@ export function mountApp(root, model, sync) {
     const shownFolds = folded.filter(g => g.members.some(m => foldOf.get(m) === g.id));
     const groups = allGroups.filter(g => (g.removed || !g.folded) && !g.members.every(m => foldOf.has(m)));
     if (shownFolds.length) {
-      const blocks = shownFolds.map(g => ({ id: g.id, kind: 'folded', group: g.kind, label: g.label, style: g.style, w: 230, h: 64, x: g.x, y: Math.round(g.y + (g.h - 64) / 2), count: g.members.length, blockNotes: g.blockNotes, ins: [], outs: [] }));
+      const blocks = shownFolds.map(g => ({ id: g.id, kind: 'folded', group: g.kind, label: g.label, brief: g.brief, desc: g.desc, style: g.style, w: 230, h: 64, x: g.x, y: Math.round(g.y + (g.h - 64) / 2), count: g.members.length, blockNotes: g.blockNotes, ins: [], outs: [] }));
       const hidden = id => foldOf.has(id);
       const kept = [], seen = new Map();
       const asLaidOut = placed.bundles && !drag && !nodes.some(n => n.moved || n.rewired) && JSON.stringify(shownFolds.map(g => g.id).sort()) === JSON.stringify(placed.bundles.closed);
@@ -862,7 +870,7 @@ export function mountApp(root, model, sync) {
       const stack = inner && !pill ? `<rect class="stack" x="5" y="5" width="${w}" height="${h}" rx="12"/>` : '';
       const ink = style.fg ? ` style="fill:${esc(style.fg)}"` : '';
       const title = pill ? `<text class="title" x="${w / 2}" y="${caption ? h / 2 - 1 : h / 2 + 4}" text-anchor="middle"${ink}>${esc(clip(n.portal === 'in' && n.label.startsWith('← ') ? '← ' + plain(n.label.slice(2)) : n.label, 24))}</text>${caption ? `<text class="sub" x="${w / 2}" y="${h / 2 + 13}" text-anchor="middle">${esc(caption)}</text>` : ''}`
-        : `<text class="title" x="16" y="${sub ? 26 : h / 2 + 4}"${ink}>${esc(clip(n.label, 26))}</text>${sub ? `<text class="sub" x="16" y="44"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.75"` : ''}>${esc(sub)}</text>` : ''}`;
+        : `<text class="title" x="16" y="${sub ? 26 : h / 2 + 4}"${ink}>${esc(clip(n.label, n.kind === 'folded' ? 28 : n.brief ? 32 : 26))}</text>${n.brief ? (n.kind === 'folded' ? [clip(n.brief, 36)] : twoLines(n.brief, 40)).map((line, i) => `<text class="sub brief" x="16" y="${46 + i * 16}"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.8"` : ''}>${esc(line)}</text>`).join('') : sub ? `<text class="sub" x="16" y="44"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.75"` : ''}>${esc(sub)}</text>` : ''}`;
       const count = n.kind === 'folded' ? n.count : inner ? (logicOf(state.graph, n.child)?.nodes ?? inner.nodes ?? []).filter(m => !['input', 'portal', 'result', 'error'].includes(m.kind)).length : 0;
       const chip = inner && !pill ? `<g class="chip"><rect x="${w - 86}" y="${h - 9}" width="74" height="18" rx="9"/><text x="${w - 49}" y="${h + 4}" text-anchor="middle">${n.kind === 'folded' ? '▸' : '⤵'} ${count} inside</text></g>` : '';
       const when = n.when && !pill && framedBy.get(n.id) !== n.when ? `<g class="when"><title>In the code: ${esc(n.when)}</title><rect x="12" y="-9" width="${Math.min(w - 24, clip(n.whenName ?? n.when, 30).length * 5.8 + 16)}" height="17" rx="8.5"/><text x="20" y="3">${esc(clip(n.whenName ?? n.when, 30))}</text></g>` : '';
@@ -875,7 +883,7 @@ export function mountApp(root, model, sync) {
       const noteMark = notes ? `<g class="note-count"><title>${notes} notes on this block</title><rect x="${pill ? 8 : w - 46}" y="${h - 9}" width="32" height="18" rx="9"/><text x="${pill ? 24 : w - 30}" y="${h + 4}" text-anchor="middle">✎ ${notes}</text></g>` : '';
       const handle = sel.has(n.id) && !n.removed && !['result', 'error'].includes(n.kind) ? `<circle class="handle" data-handle="${esc(n.id)}" cx="${w + 14}" cy="${h / 2}" r="7"><title>Drag to another block to connect</title></circle>` : '';
       const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}${n.side ? ' side' : ''}${n.drafted ? ' drafted' : ''}${n.stale ? ' stale' : ''}${n.diff ? ` cmp-${n.diff}` : comparing ? ' cmp-same' : ''}`;
-      out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${stack}${body}${title}${ports}${chip}${when}${tagMark}${noteMark}${handle}</g>`;
+      out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${n.desc ? `<title>${esc(n.desc)}</title>` : ''}${stack}${body}${title}${ports}${chip}${when}${tagMark}${noteMark}${handle}</g>`;
     }
     if (aside.size) {
       const { left, bottom } = logicBounds(layer), text = `${ui.showSide ? '▾' : '▸'} ${aside.size} side detail${aside.size > 1 ? 's' : ''}`;
@@ -1801,14 +1809,14 @@ export function mountApp(root, model, sync) {
     const twin = n.room && level().nodes.find(x => x.engine?.unit === n.room);
     const kind = { input: 'Comes in', portal: n.portal === 'in' ? 'Comes in from one level up' : 'Goes out, one level up', result: 'Result', error: 'Error end',
       region: n.group === 'choice' ? 'Several options' : 'Part of this function', library: 'Library call', component: 'Call on an object', store: 'Stored on the object' }[n.kind] ?? 'Step';
-    const row = (e, other) => `<div><span class="data">${esc(e.label || (e.kind === 'fail' ? 'fails' : '·'))}</span>${other === n.id ? 'itself (goes around again)' : `<a data-logic-goto="${esc(other)}">${esc(name(other))}</a>`}</div>`;
+    const row = (e, other) => `<div><span class="data">${esc(e.label || ({ fail: 'fails', order: 'then' }[e.kind] ?? '·'))}</span>${other === n.id ? 'itself (goes around again)' : `<a data-logic-goto="${esc(other)}">${esc(name(other))}</a>`}</div>`;
     const ins = layer.edges.filter(e => e.to === n.id).map(e => row(e, e.from)).join('') || '<div class="muted">Nothing</div>';
     const outs = layer.edges.filter(e => e.from === n.id).map(e => row(e, e.to)).join('') || '<div class="muted">Nothing</div>';
     const style = n.style ?? {}, swatches = (list, current, attr) => list.map(c => `<button type="button" class="${c ? '' : 'auto'}" ${attr}="${c}" aria-pressed="${(current ?? '') === c}" title="${c || 'Default'}"${c ? ` style="background:${c}"` : ''}></button>`).join('');
     $('#details').innerHTML = `<p class="flow-kind">${esc(kind)}${n.when ? ' · runs ' + esc(n.whenName ? `${n.whenName} (${n.when})` : n.when) : ''}${n.uncertain && n.group !== 'choice' ? ' · not certain' : ''}</p>
       ${n.by === 'user' ? `<p class="muted">Your sketch: Send asks the coding agent to build this step.</p>` : n.removed ? `<p class="muted">Marked to remove: Send asks the coding agent to take this step out.</p>` : n.renamedFrom ? `<p class="muted">${n.namedBy === 'agent' ? `In the code: <code>${esc(n.renamedFrom)}</code>` : `Renamed from “${esc(n.renamedFrom)}”.`}</p>` : ''}
       ${['input', 'portal'].includes(n.kind) ? '' : `<label>Name <input data-logic-name value="${esc(n.label)}" maxlength="60"></label>`}
-      ${['input', 'portal'].includes(n.kind) ? `<p class="flow-desc">${esc(n.desc || '')}</p>` : `<label>${n.by === 'user' ? 'What it should do' : 'Description'}<textarea data-logic-desc rows="3" placeholder="${n.by === 'user' ? 'Describe the step for the agent' : 'What this step does'}">${esc(n.desc || '')}</textarea></label>`}
+      ${['input', 'portal'].includes(n.kind) ? `<p class="flow-desc">${esc(n.desc || '')}</p>` : `<label>${n.by === 'user' ? 'What it should do' : 'Description'}<textarea data-logic-desc rows="${Math.min(12, Math.max(3, Math.ceil((n.desc || '').length / 38) + 1))}" placeholder="${n.by === 'user' ? 'Describe the step for the agent' : 'What this step does'}">${esc(n.desc || '')}</textarea></label>`}
       <div class="flow-actions">
         ${n.link ? '<button data-act="open-inside" class="primary">Go there</button>' : n.child ? '<button data-act="open-inside" class="primary">Open inside</button>' : n.room ? '<button data-act="map-inside" class="primary">Map inside</button>' : ''}
         ${unknownCall(n) ? '<button data-logic-ask class="primary">Ask your agent what runs here</button>' : ''}
@@ -1820,6 +1828,7 @@ export function mountApp(root, model, sync) {
         <div class="flow-actions"><button data-logic-wrong-send class="primary">Tell your agent</button><button data-logic-wrong-cancel>Cancel</button></div><p class="muted">This corrects the map, not your code. Your agent checks the code, and DeNest draws the map again.</p></div>` : ''}
       ${n.diff ? `<p class="cmp-note ${n.diff}"><strong>${esc(DIFF_WORD[n.diff])}</strong>${n.diffNote ? ': ' + esc(n.diffNote) : ''}</p>` : ''}
       ${n.quote ? `<p class="muted">Read from instructions by your agent${n.stale ? '. <strong>The file no longer says this</strong>' : ''}: “${esc(n.quote)}”${n.runs ? `. Runs <code>${esc(n.runs)}</code>` : ''}</p>` : ''}
+      ${n.fixed ? `<p class="muted">Your coding agent added this step. The code at <code>${esc(n.fixed.ref)}</code> says: <code>${esc(n.fixed.quote)}</code></p>` : ''}
       ${n.told ? `<div class="told"><p>${n.told.from === 'developer' ? 'You said this' : 'Your coding agent found this'}${n.told.checked ? `${n.told.from === 'developer' ? '. The names are in the code' : ', and it was checked in the code'}${n.told.evidence?.length ? ': ' + n.told.evidence.slice(0, 3).map(place => `<code>${esc(place)}</code>`).join(', ') : ''}.` : '. The code does not confirm it yet.'}</p><button data-logic-forget="${esc(n.told.id)}">Forget this</button></div>` : ''}
       <h4>Takes in</h4><div class="logic-io">${ins}</div>
       <h4>Gives out</h4><div class="logic-io">${outs}</div>
@@ -1845,6 +1854,7 @@ export function mountApp(root, model, sync) {
     cross: ['Crosses a level', 'This data comes from, or goes to, a block on another level.'],
     state: ['Stored state', 'Saved on the object by one step and read by another, possibly in another method.'],
     loop: ['Goes around again', 'Made late in a loop and used again on its next round.'],
+    order: ['Then', 'What runs next. No data is handed over here.'],
     fail: ['Fails', 'The flow ends in an error here.'],
   };
   function renderLogicEdgeDetails(e) {
@@ -1857,6 +1867,7 @@ export function mountApp(root, model, sync) {
     const swatches = LOGIC_LINE.map(c => `<button type="button" class="${c ? '' : 'auto'}" data-logic-line-color="${c}" aria-pressed="${(style.color ?? '') === c}" title="${c || 'Default'}"${c ? ` style="background:${c}"` : ''}></button>`).join('');
     $('#details').innerHTML = `<p class="flow-kind">${esc(kind)}</p>
       <p class="flow-desc">${e.by === 'user' ? 'Your sketch: Send asks the coding agent to pass this data between the two blocks.' : e.removed ? 'Marked to remove: Send asks the coding agent to stop passing this data.' : esc(about)}${e.condition ? ' When: ' + esc(e.condition) + '.' : ''}</p>
+      ${e.fixed ? `<p class="muted">Your coding agent added this arrow. The code at <code>${esc(e.fixed.ref)}</code> says: <code>${esc(e.fixed.quote)}</code></p>` : ''}
       ${e.by === 'user' ? `<label>Data it carries <input data-logic-data value="${esc(e.label || '')}" maxlength="60" placeholder="for example: features"></label>`
         : `<h4>Carries</h4><div class="logic-io">${names.length ? names.map(x => `<div><span class="data">${esc(x)}</span></div>`).join('') : '<div class="muted">Nothing named</div>'}</div>`}
       <div class="flow-actions">${e.removed ? '<button data-logic-keep>Keep it</button>' : `<button data-logic-remove>${e.by === 'user' ? 'Delete' : 'Mark to remove'}</button>`}</div>

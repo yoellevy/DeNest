@@ -11,6 +11,7 @@ import { carryEdits, crosses } from './carry.mjs';
 import { exactUnit } from './units.mjs';
 import { draftGraph, recheckDraft } from './draft.mjs';
 import { arrangeLevel } from './layout.mjs';
+import { applyFixes, keepFixes } from './fix.mjs';
 import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
 
 const numbered = (ids, letter) => Math.max(0, ...[...ids].map(id => Number(new RegExp(`^${letter}(\\d+)$`).exec(id)?.[1] ?? 0)));
@@ -149,13 +150,14 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
   return write(store, async docs => {
     if (docs[baseOf(id) + 'meta/main'].currentVersion !== before.id) fail('The map changed meanwhile; try again');
     applyNames(graph, docs['meta/names']);
+    const fixesGone = await keepFixes(root, graph, before.fixes);
     carryEdits(before, graph);
     if (before.words) graph.words = before.words;
     applyNames(graph); // dotted ends follow the names that were carried
-    for (const { layers } of levels(graph)) if ((layers?.logic?.groups.some(g => g.by === 'agent') || layers?.logic?.nodes.some(n => n.side)) && !layers.logic.nodes.some(n => n.moved)) await arrangeLevel(layers.logic);
+    for (const { layers } of levels(graph)) if ((layers?.logic?.groups.some(g => g.by === 'agent') || layers?.logic?.nodes.some(n => n.side || n.brief)) && !layers.logic.nodes.some(n => n.moved)) await arrangeLevel(layers.logic);
     const gone = !graph.engine || graph.engine.entry !== before.engine.entry;
     const { version, operations } = publish(docs, id, graph, [summary, gone ? start : null].filter(Boolean).join(' ') || 'Drawn again from the code.');
-    return { operations: [...operations, ...close], result: { redrawn: true, graph, version, notSeen, changed: outline(before) !== outline(graph), ...(gone ? { moved: start } : {}) } };
+    return { operations: [...operations, ...close], result: { redrawn: true, graph, version, notSeen, fixesGone, changed: outline(before) !== outline(graph), ...(gone ? { moved: start } : {}) } };
   });
 }
 const outline = graph => levels(graph).map(level => (level.layers?.logic?.nodes ?? []).filter(n => n.by !== 'user').map(n => [n.ref ?? n.label, n.kind, n.when ?? ''].join('|')).join('\n')).sort().join('\n\n');
@@ -197,14 +199,22 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
   if (Object.keys(rest).length) fail(`Unknown: ${Object.keys(rest).join(', ')}. Use title, blocks, data, sections and side`);
   const text = (value, what, max) => typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, max) : fail(`${what} must be text`);
   return write(store, async docs => {
-    const current = currentGraph(docs, id), graph = structuredClone(current), all = levels(graph), kept = [];
+    const current = currentGraph(docs, id), graph = structuredClone(current), all = levels(graph), kept = [], worded = new Set();
     const items = all.flatMap(level => [...layerNodes(level), ...(level.layers?.logic?.groups ?? [])]);
-    for (const [key, { name, desc, when }] of Object.entries(blocks)) {
+    for (const [key, { name, brief, desc, when, ...other }] of Object.entries(blocks)) {
+      if (Object.keys(other).length) fail(`${key}: unknown ${Object.keys(other).join(', ')}. Use name, brief, desc and when`);
       const item = items.find(entry => entry.id === key) ?? fail(`${key} is not on this map`, 404);
       if (item.by === 'user' || (item.renamedFrom && item.namedBy !== 'agent')) { kept.push(item.label); continue; }
       if (name) { item.renamedFrom ??= item.label; item.label = text(name, `The name of ${key}`, 60); item.namedBy = 'agent'; if (item.renamedFrom === item.label) { delete item.renamedFrom; delete item.namedBy; } }
       if (when) { if (!item.when) fail(`${key} has no condition to name`); item.whenName = text(when, `The condition of ${key}`, 40); }
-      if (desc) { item.desc = text(desc, `The description of ${key}`, 300); item.descEdited = true; }
+      if (desc) { item.desc = text(desc, `The description of ${key}`, 600); item.descEdited = true; }
+      // The line a block shows under its name. Blocks with one are larger, so the level is placed again.
+      if (brief) {
+        const layer = all.map(level => level.layers?.logic).find(logic => logic?.nodes.includes(item));
+        // Inputs, ends and frames have no room for it: their description says it.
+        if (layer && !['input', 'portal', 'result', 'error'].includes(item.kind)) { item.brief = text(brief, `The brief of ${key}`, 90); worded.add(layer); }
+        else if (!desc && !item.descEdited) { item.desc = text(brief, `The brief of ${key}`, 90); item.descEdited = true; }
+      }
     }
     // Words for the data on the arrows, by its name in the code.
     const carried = new Set(all.flatMap(level => level.layers?.logic?.edges ?? []).flatMap(e => [e.label, ...String(e.label ?? '').split(', ')]));
@@ -212,7 +222,7 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
       if (!carried.has(code)) fail(`No arrow on this map carries "${code}"`);
       graph.words = { ...graph.words, [code]: text(name, `The name of ${code}`, 40) };
     }
-    const touched = new Set();
+    const touched = new Set(worded);
     const found = sections.map(section => {
       const name = text(section.name, 'The name of a section', 60), members = [...new Set(section.blocks ?? [])];
       const layer = all.map(level => level.layers?.logic).find(logic => logic?.nodes.some(n => n.id === members[0]));
@@ -221,7 +231,7 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
       if (members.length < 2) fail(`Section "${name}" needs at least two blocks; name the block itself instead`);
       if (members.some(key => ['input', 'portal', 'result', 'error'].includes(layer.nodes.find(n => n.id === key).kind))) fail(`Section "${name}": inputs and results stay outside sections`);
       touched.add(layer);
-      return { layer, name, members, desc: section.desc && text(section.desc, 'A description', 300), open: !!section.open };
+      return { layer, name, members, brief: section.brief && text(section.brief, 'The brief of a section', 36), desc: section.desc && text(section.desc, 'A description', 300), open: !!section.open };
     });
     // Side details of a level: the given list replaces the one before it there.
     if (side) {
@@ -237,10 +247,10 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
     }
     // New sections replace the agent's earlier ones on the same level.
     for (const layer of new Set(found.map(item => item.layer))) layer.groups = layer.groups.filter(g => g.by !== 'agent');
-    for (const { layer, name, members, desc, open } of found) {
+    for (const { layer, name, members, brief, desc, open } of found) {
       const cut = layer.groups.find(g => !g.removed && (crosses(g.members, members) || (g.by === 'agent' && g.members.some(key => members.includes(key)))));
       if (cut) fail(`Section "${name}" would cut through "${cut.label}" (${cut.members.join(', ')}). Keep a section fully inside or around it`);
-      layer.groups.push({ id: nextId('g', allIds(graph)), kind: 'plain', by: 'agent', label: name, ...(desc ? { desc } : {}), ...(open ? {} : { folded: true }), members });
+      layer.groups.push({ id: nextId('g', allIds(graph)), kind: 'plain', by: 'agent', label: name, ...(brief ? { brief } : {}), ...(desc ? { desc } : {}), ...(open ? {} : { folded: true }), members });
     }
     applyNames(graph, docs['meta/names']);
     for (const layer of touched) await arrangeLevel(layer);
@@ -249,6 +259,29 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
     const { version, operations } = publish(docs, id, graph, '');
     if (title) { const name = text(title, 'The title', 60); operations.push({ op: 'update', path: baseOf(id) + 'meta/main', data: { title: name } }, { op: 'update', path: 'pipelines/' + id, data: { title: name } }); }
     return { operations, result: { version, graph, kept, levels: levelKeys(graph).filter(key => touched.has(getLevel(graph, key).layers?.logic)) } };
+  });
+}
+
+// What the agent found wrong on a map when it read the code: each fix quotes the line that shows it.
+export async function fixMap({ root, store }, id, fixes) {
+  return write(store, async docs => {
+    const graph = structuredClone(currentGraph(docs, id));
+    await applyFixes(root, graph, fixes);
+    delete graph.engine.reviewed;
+    const check = validateGraph({ ...graph, id: 'check' });
+    if (!check.ok) fail('That would make an invalid map: ' + check.errors[0]);
+    const { version, operations } = publish(docs, id, graph, 'Your agent fixed this map from the code.');
+    return { operations, result: { version, graph } };
+  });
+}
+// The agent read the code and says the map agrees with it.
+export async function reviewMap({ store }, id, note = '') {
+  return write(store, docs => {
+    const graph = structuredClone(currentGraph(docs, id));
+    if (!graph.engine) fail('Only a map drawn from code is compared with it');
+    graph.engine.reviewed = { note: note.slice(0, 300), at: Date.now() };
+    const { version, operations } = publish(docs, id, graph, 'Your agent compared this map with the code.');
+    return { operations, result: { version, graph } };
   });
 }
 

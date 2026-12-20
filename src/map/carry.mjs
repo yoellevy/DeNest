@@ -41,6 +41,7 @@ export function carryEdits(prev, next) {
       ids.set(old.id, n.id);
       let changed = false;
       if (old.style) { n.style = old.style; changed = true; }
+      if (old.side) { n.side = true; changed = true; }
       if (old.renamedFrom != null && old.label !== n.label) { n.renamedFrom = n.label; n.label = old.label; if (old.namedBy) n.namedBy = old.namedBy; n.engine = { ...(n.engine ?? {}), named: true }; changed = true; }
       if (old.descEdited) { n.desc = old.desc; n.descEdited = true; changed = true; }
       if (old.blockNotes?.length) { n.blockNotes = old.blockNotes; changed = true; }

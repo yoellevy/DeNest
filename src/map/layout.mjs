@@ -15,7 +15,7 @@ export async function layoutLevel(layer) {
   // Each frame sits in the smallest frame holding all its blocks; each block in the smallest frame holding it.
   const parentGroup = g => groups.find(o => o !== g && g.members.every(m => o.members.includes(m)) && (o.members.length > g.members.length || groups.indexOf(o) > groups.indexOf(g)));
   const containers = new Map([[null, { id: 'root', children: [] }]]);
-  for (const g of groups) containers.set(g, { id: 'frame:' + g.id, children: [], layoutOptions: { 'elk.padding': '[top=36,left=22,bottom=22,right=22]' } });
+  for (const g of groups) containers.set(g, { id: 'frame:' + g.id, children: [], layoutOptions: { 'elk.padding': '[top=36,left=22,bottom=22,right=22]', 'elk.layered.spacing.nodeNodeBetweenLayers': '70' } });
   for (const g of groups) containers.get(parentGroup(g) ?? null).children.push(containers.get(g));
   const portIndex = (list, label) => Math.max(0, (list ?? []).indexOf(label));
   for (const n of layer.nodes) {
@@ -68,6 +68,25 @@ export async function layoutLevel(layer) {
   };
   collect(out);
   layer.laidOut = true;
+  return layer;
+}
+
+// A level as the agent arranged it. Side details (settings, progress, logging) take no room in the flow: they stand in
+// a row beneath it, and the canvas shows them when asked.
+export async function arrangeLevel(layer) {
+  const side = new Set(layer.nodes.filter(n => n.side).map(n => n.id)), edges = layer.edges.filter(e => !side.has(e.from) && !side.has(e.to));
+  if (!side.size) return layoutSections(layer);
+  const ports = (id, end) => [...new Set(edges.filter(e => e[end] === id).map(e => e.label))];
+  const main = { edges, nodes: layer.nodes.filter(n => !side.has(n.id)).map(n => ({ ...n, ins: ports(n.id, 'to'), outs: ports(n.id, 'from') })),
+    groups: layer.groups.map(g => ({ ...g, members: g.members.filter(id => !side.has(id)) })).filter(g => g.members.length) };
+  await layoutSections(main);
+  const placed = new Map([...main.nodes, ...main.groups].map(item => [item.id, item]));
+  for (const item of [...layer.nodes, ...layer.groups]) { for (const key of ['x', 'y', 'w', 'h', 'moved', 'rewired']) delete item[key]; const at = placed.get(item.id); if (at) Object.assign(item, { x: at.x, y: at.y, w: at.w, h: at.h }); }
+  const left = Math.min(...main.nodes.map(n => n.x)), bottom = Math.max(...main.nodes.map(n => n.y + n.h), ...main.groups.map(g => g.y + g.h));
+  layer.nodes.filter(n => n.side).forEach((n, i) => Object.assign(n, { ...blockSize(n), x: left + (i % 5) * 250, y: round(bottom + 80 + Math.floor(i / 5) * 90) }));
+  for (const e of layer.edges) if (side.has(e.from) || side.has(e.to)) e.points = [];
+  layer.laidOut = true;
+  if (main.bundles) layer.bundles = main.bundles; else delete layer.bundles;
   return layer;
 }
 

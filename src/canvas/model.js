@@ -388,7 +388,7 @@ const EDITS = {
   },
   updateNote(g, cmd) {
     const p = noteById(g, cmd.id);
-    if (cmd.patch.text != null) p.text = String(cmd.patch.text);
+    if (cmd.patch.text != null) { p.text = String(cmd.patch.text); delete p.brief; }
     if (cmd.patch.status != null) {
       if (!['open', 'resolved'].includes(cmd.patch.status)) throw new ModelError('bad status');
       p.status = cmd.patch.status;
@@ -428,7 +428,7 @@ function makeRoom(layer, gr) {
   if (!gr.w) return;
   const closed = layer.groups.filter(g => g !== gr && g.folded && !g.removed && g.w && !g.members.some(id => gr.members.includes(id)));
   const units = [...closed.map(g => ({ x: g.x, y: g.y + (g.h - 64) / 2, w: 230, h: 64, items: [g, ...layer.nodes.filter(n => g.members.includes(n.id))] })),
-    ...layer.nodes.filter(n => !gr.members.includes(n.id) && !closed.some(g => g.members.includes(n.id))).map(n => ({ x: n.x, y: n.y, w: n.w ?? 210, h: n.h ?? 60, items: [n] }))];
+    ...layer.nodes.filter(n => !n.side && !gr.members.includes(n.id) && !closed.some(g => g.members.includes(n.id))).map(n => ({ x: n.x, y: n.y, w: n.w ?? 210, h: n.h ?? 60, items: [n] }))];
   if (!units.some(u => u.x < gr.x + gr.w && gr.x < u.x + u.w && u.y < gr.y + gr.h && gr.y < u.y + u.h)) return;
   const middle = gr.y + gr.h / 2, dx = Math.max(0, gr.w - 230), dy = Math.max(0, (gr.h - 64) / 2);
   for (const u of units) {

@@ -48,7 +48,7 @@ async function callsOnly(root, graph, intent, from, version) {
   const result = flowMap(graph, entry.id, { intent });
   const notSeen = `Calls only: this is who calls whom, read by Graphify. DeNest does not read .${graph.languages.join(', .')} files itself, so the order of steps, ifs, loops and data are not shown.` +
     (await outdated(root, graph) ? ' The code changed after Graphify read it: run "graphify update ." with GRAPHIFY_BACKEND=none, then draw the map again.' : '');
-  result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], text: notSeen });
+  result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], brief: 'Calls only, read by Graphify', text: notSeen });
   result.graph.engine = { mode: 'flow', source: 'graphify', entry: entry.id, intent: intent.slice(0, 500), factsVersion: version };
   return { graph: result.graph, mode: 'flow', entry: entry.id, notSeen, alternatives: start ? [] : (entry.alternatives ?? []).map(unit => `${unit.qname} (${unit.path}:${unit.start})`),
     summary: `Calls from ${defaultLabel(entry)} (${result.units} functions reached).${from && !start ? ` It starts here because ${String(from).split('::').at(-1)} is no longer in the code.` : ''}` };
@@ -70,7 +70,7 @@ export async function map(root, intent = '', { from = null } = {}) {
   const start = from && graph.units.get(from), entry = start || chooseEntry(graph, intent || String(from).split('::').at(-1));
   if (!entry) fail('No function matches this request. Name a function, file, route or tool');
   const result = flowMap(graph, entry.id, { intent }), notSeen = gapText(result.gaps, problems);
-  if (notSeen) result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], text: 'What DeNest could not see in this flow: ' + notSeen });
+  if (notSeen) result.graph.notes.push({ id: 'denest-gaps', level: 'root', x: 0, y: -170, width: 360, status: 'open', pointers: [], brief: result.gaps.unresolved ? `${result.gaps.unresolved} call${result.gaps.unresolved > 1 ? 's' : ''} could not be followed` : 'Some files could not be read', text: 'What DeNest could not see in this flow: ' + notSeen });
   await layoutLogic(result.graph);
   result.graph.engine = { mode: 'flow', entry: entry.id, intent: intent.slice(0, 500), factsVersion: version };
   return { graph: result.graph, mode: 'flow', entry: entry.id, notSeen,

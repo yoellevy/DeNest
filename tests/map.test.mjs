@@ -153,6 +153,28 @@ test('the agent makes a map readable: names, frames and sections, while steps an
   assert.ok(redrawn.layers.logic.groups.some(g => g.by === 'agent' && g.folded && g.label === 'Prepare the order'));
 });
 
+test('side details leave the flow and come back on a redraw; the ends of a flow never do', async t => {
+  const p = await project(t, shop), { id, graph } = await createMap(p, 'checkout'), logic = graph.layers.logic, order = logic.nodes.find(n => n.kind === 'input');
+  await refineMap(p, id, { side: [order.id] });
+  const next = currentGraph(p.docs(), id).layers.logic, aside = next.nodes.find(n => n.side);
+  assert.equal(aside.id, order.id);
+  assert.ok(next.nodes.filter(n => !n.side).every(n => n.y + n.h < aside.y), 'it stands beneath the flow');
+  assert.deepEqual(next.edges.map(e => e.label), logic.edges.map(e => e.label), 'nothing is taken away');
+  assert.ok((await refresh(p, id)).graph.layers.logic.nodes.some(n => n.side));
+  await assert.rejects(refineMap(p, id, { side: [logic.nodes.find(n => n.kind === 'result').id] }), /never a side detail/);
+  await assert.rejects(refineMap(p, id, { side: logic.nodes.filter(n => n.kind !== 'result').map(n => n.id) }), /no step on the level/);
+  await refineMap(p, id, { side: [] });
+  assert.ok(!currentGraph(p.docs(), id).layers.logic.nodes.some(n => n.side));
+});
+
+test('a loop that is most of the flow is shown on the top level, not tucked into one block', async t => {
+  const names = Array.from({ length: 12 }, (_, i) => 'stage' + String.fromCharCode(97 + i));
+  const p = await project(t, { 'a.mjs': `export function runAll(items) {\n  const ready = prepare(items);\n  for (const item of ready) {\n    let x = item;\n${names.map(name => `    x = ${name}(x);\n`).join('')}  }\n  return finish(ready);\n}\n${['prepare', 'finish', ...names].map(leaf).join('')}` });
+  const { graph } = await createMap(p, 'runAll');
+  assert.equal(steps(graph).length, 14);
+  assert.ok(graph.layers.logic.groups.some(g => g.kind === 'loop' && g.members.length === 12));
+});
+
 test('a class named in the request starts at the method that runs it', async t => {
   const p = await project(t, { 'a.mjs': `export class RenderPipeline {\n  build() { return load(1); }\n  forward(x) { return draw(x); }\n  measure(x) { return draw(x); }\n}\nexport class RenderPreviewPipeline {\n  render(x) { draw(x); load(x); trim(x); fold(x); return draw(load(x)); }\n}\n${['draw', 'load', 'trim', 'fold'].map(leaf).join('')}` });
   const { graph } = await readProject(p.root), start = intent => chooseEntry(graph, intent).qname;

@@ -98,6 +98,8 @@ const SVG_CSS = `
 .logic-frame.frame-branch > rect, .logic-frame.frame-try > rect { fill: none; stroke: color-mix(in srgb, #b98927 55%, transparent); }
 .logic-frame.frame-path > rect { fill: color-mix(in srgb, #b98927 5%, transparent); stroke: color-mix(in srgb, #b98927 35%, transparent); stroke-dasharray: 2 4; }
 .logic-frame.frame-plain > rect, .logic-frame.frame-user > rect { fill: none; stroke: var(--line); stroke-dasharray: none; }
+.note .note-more, .side-toggle text { cursor: pointer; } .side-toggle text { fill: var(--muted); font: 12px system-ui, sans-serif; } .side-toggle rect { fill: var(--panel); stroke: var(--line); }
+.logic-node.side { opacity: .8; }
 .logic-frame .badge .fold { fill: var(--muted); cursor: pointer; }
 .logic-frame.removed > rect { fill: none; opacity: .35; stroke-dasharray: 2 6; } .logic-frame.removed .badge { opacity: .5; } .logic-frame.removed .badge .fold { display: none; }
 .logic-node.kind-folded .body { stroke: color-mix(in srgb, var(--accent) 55%, var(--line)); stroke-width: 1.5; stroke-dasharray: 6 3; }
@@ -314,7 +316,7 @@ export function mountApp(root, model, sync) {
   const editor = $('#editor');
   const expandedMessages = new Set();
   let workspace = null;
-  const ui = { tab: 'manage', compareWith: null, drag: null, flash: null, fitted: false, detailsKey: null, pick: null };
+  const ui = { openNotes: new Set(), showSide: false, tab: 'manage', compareWith: null, drag: null, flash: null, fitted: false, detailsKey: null, pick: null };
   let lastPipeline = null;
   $('#toggle-pipelines').onclick = () => {
     const collapsed = $('.pipelines').classList.toggle('collapsed');
@@ -619,11 +621,17 @@ export function mountApp(root, model, sync) {
     // Canvas notes for this level (such as what DeNest could not see) show in Flow too, above the steps.
     const top = Math.min(40, ...view.nodes.map(n => n.y)) - 20;
     for (const note of state.graph.notes.filter(item => item.level === key)) {
-      const w = noteWidth(note), h = noteHeight(note), lines = wrapText(note.text, Math.max(12, Math.floor((w - 20) / 7))).map((line, i) => `<text x="10" y="${22 + i * 18}">${esc(line)}</text>`).join('');
+      const { w, h, lines } = noteShown(note);
       out += `<g class="note${note.status === 'resolved' ? ' resolved' : ''}" transform="translate(40,${top - h})"><rect width="${w}" height="${h}" rx="6"/>${lines}</g>`;
     }
     world.setAttribute('transform', `translate(${state.view.panX},${state.view.panY}) scale(${state.view.zoom})`);
     viewport.innerHTML = out;
+  }
+  // A note with a short form (what DeNest could not see) is one line until it is opened.
+  function noteShown(note) {
+    const short = note.brief && !ui.openNotes.has(note.id), w = short ? note.brief.length * 7 + 44 : noteWidth(note), h = short ? 30 : noteHeight(note);
+    const toggle = note.brief ? `<text class="note-more" data-note-more="${esc(note.id)}" x="${short ? 10 : w - 20}" y="${short ? 20 : h - 10}">${short ? `▸ ${esc(note.brief)}` : '▴'}</text>` : '';
+    return { w, h, lines: short ? toggle : wrapText(note.text, Math.max(12, Math.floor((w - 20) / 7))).map((line, i) => `<text x="10" y="${22 + i * 18}">${esc(line)}</text>`).join('') + toggle };
   }
   // ---------- Logic: blocks are steps, arrows are the data between them (named), placed by the server ----------
   const logicSize = n => (n.w && n.h) ? { w: n.w, h: n.h } : ['input', 'portal', 'result', 'error'].includes(n.kind) ? { w: 180, h: 44 } : { w: 210, h: 60 };
@@ -645,14 +653,19 @@ export function mountApp(root, model, sync) {
     logicFallback.set(layer, placed);
     return placed;
   }
+  // The room a level takes as it is shown: closed groups as one block, side details only when asked for.
+  function logicBounds(layer, side = false) {
+    const { nodes, groups } = logicPlaced(layer), closed = groups.filter(g => g.folded && !g.removed && g.w), hidden = new Set(closed.flatMap(g => g.members));
+    const boxes = [...nodes.filter(n => !hidden.has(n.id) && (side || !n.side)).map(n => ({ x: n.x, y: n.y, ...logicSize(n) })), ...closed.map(g => ({ x: g.x, y: g.y + (g.h - 64) / 2, w: 230, h: 64 })),
+      ...groups.filter(g => g.w && !g.members.every(id => hidden.has(id))).map(g => ({ x: g.x, y: g.y - 14, w: g.w, h: g.h + 14 }))];
+    return boxes.length ? { left: Math.min(...boxes.map(b => b.x)), top: Math.min(...boxes.map(b => b.y)), right: Math.max(...boxes.map(b => b.x + b.w)), bottom: Math.max(...boxes.map(b => b.y + b.h)) } : null;
+  }
   function fitLogic() {
     const layer = logicOf(st().graph, st().view.level);
     if (!layer) return model.fitView(svg.clientWidth, svg.clientHeight);
-    const { nodes, groups } = logicPlaced(layer);
-    const boxes = [...nodes.map(n => ({ x: n.x, y: n.y, ...logicSize(n) })), ...groups.filter(g => g.w).map(g => ({ x: g.x, y: g.y - 14, w: g.w, h: g.h + 14 }))];
-    if (!boxes.length) return;
-    const minX = Math.min(...boxes.map(b => b.x)), minY = Math.min(...boxes.map(b => b.y)) - 20;
-    const maxX = Math.max(...boxes.map(b => b.x + b.w)), maxY = Math.max(...boxes.map(b => b.y + b.h));
+    const b = logicBounds(layer, ui.showSide);
+    if (!b) return;
+    const minX = b.left, minY = b.top - 20, maxX = b.right, maxY = b.bottom + (layer.nodes.some(n => n.side) ? 56 : 0);
     const pad = 48, zoom = Math.max(0.2, Math.min(1, (svg.clientWidth - 2 * pad) / (maxX - minX), (svg.clientHeight - 2 * pad) / (maxY - minY)));
     model.setViewport({ zoom, panX: (svg.clientWidth - (maxX - minX) * zoom) / 2 - minX * zoom, panY: (svg.clientHeight - (maxY - minY) * zoom) / 2 - minY * zoom });
   }
@@ -708,7 +721,9 @@ export function mountApp(root, model, sync) {
   // The agent's words for data names (denest refine); the code names stay in the details.
   const plain = label => { const words = st().graph.words ?? {}; return words[label] ?? String(label ?? '').split(', ').map(part => words[part] ?? part).join(', '); };
   function renderLogic(layer, key, state, { base = null } = {}) {
-    const placed = logicPlaced(layer), sel = new Set(state.selection), focus = state.selection.length === 1 ? state.selection[0] : null;
+    const all = logicPlaced(layer), aside = new Set(all.nodes.filter(n => n.side).map(n => n.id)), off = ui.showSide ? new Set() : aside;
+    const placed = !off.size ? all : { ...all, nodes: all.nodes.filter(n => !off.has(n.id)), edges: all.edges.filter(e => !off.has(e.from) && !off.has(e.to)), groups: all.groups.map(g => ({ ...g, members: g.members.filter(id => !off.has(id)) })).filter(g => g.members.length) };
+    const sel = new Set(state.selection), focus = state.selection.length === 1 ? state.selection[0] : null;
     // Compared with another version: blocks there are matched by the function they stand for, else by name.
     const baseLogic = base ? getLevel(base, key)?.layers?.logic : null;
     const keyOf = n => n.room ?? n.label;
@@ -769,6 +784,16 @@ export function mountApp(root, model, sync) {
       edges.length = 0;
       for (const e of kept) edges.push(e.points?.length ? e : { ...e, points: routeLogic(byId.get(e.from), byId.get(e.to), e) });
     }
+    // Several arrows between the same two blocks run as one; a selected or changed one stays by itself.
+    const pairs = new Map();
+    for (const e of edges) if (!e.carries && e.label && e.kind !== 'fail' && e.kind !== 'loop' && e.by !== 'user' && !e.removed && !e.style && !sel.has(e.id)) { const key = e.from + '>' + e.to; pairs.set(key, [...(pairs.get(key) ?? []), e]); }
+    for (const same of pairs.values()) {
+      if (same.length < 2) continue;
+      const one = { ...same[0], carries: same.map(e => e.label), label: `${plain(same[0].label)} +${same.length - 1}` };
+      edges.splice(0, edges.length, ...edges.filter(e => !same.includes(e)), one);
+    }
+    // Only the dots that still have an arrow.
+    for (const n of nodes) if (n.kind !== 'folded' && (off.size || edges.some(e => e.carries && (e.from === n.id || e.to === n.id)))) { n.ins = [...new Set(edges.filter(e => e.to === n.id).map(e => e.label))]; n.outs = [...new Set(edges.filter(e => e.from === n.id).map(e => e.label))]; }
     // A step inside a path frame does not repeat the frame's condition on itself.
     const framedBy = new Map();
     for (const g of groups) if (g.kind === 'path' && !g.removed) for (const m of g.members) framedBy.set(m, g.renamedFrom ?? g.label);
@@ -786,10 +811,10 @@ export function mountApp(root, model, sync) {
     let pills = '';
     for (const e of edges) {
       if (!e.points?.length) continue;
-      const on = focus && (focusIds.has(e.from) || focusIds.has(e.to) || e.id === focus), text = (e.carries ? e.label : plain(e.label)) || (e.kind === 'fail' ? e.condition : '');
+      const on = focus && (focusIds.has(e.from) || focusIds.has(e.to) || e.id === focus), quiet = !on && (aside.has(e.from) || aside.has(e.to)), text = quiet ? '' : (e.carries ? e.label : plain(e.label)) || (e.kind === 'fail' ? e.condition : '');
       const look = e.style ?? {}, d = roundedPath(e.points);
       const lineStyle = [look.color ? `stroke:${esc(look.color)}` : '', look.line ? `stroke-dasharray:${EDGE_DASH[look.line] ?? 'none'}` : '', look.line === 'dotted' ? 'stroke-linecap:round' : ''].filter(Boolean).join(';');
-      const cls = `edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus ? ' dim' : ''}${sel.has(e.id) ? ' selected' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}`;
+      const cls = `edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus || quiet ? ' dim' : ''}${sel.has(e.id) ? ' selected' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}`;
       out += `<g class="${cls}" data-id="${esc(e.id)}" data-kind="edge" data-flow="1" data-logic="1" data-testid="logic-edge-${esc(e.id)}"><path class="hit" d="${d}"/><path class="line" d="${d}" marker-end="url(#arrow)"${lineStyle ? ` style="${lineStyle}"` : ''}/></g>`;
       if (text) {
         const at = pillAt(e.points, clip(text, 28), taken);
@@ -816,8 +841,12 @@ export function mountApp(root, model, sync) {
       const notes = n.blockNotes?.filter(x => x.status !== 'resolved').length ?? 0;
       const noteMark = notes ? `<g class="note-count"><title>${notes} notes on this block</title><rect x="${pill ? 8 : w - 46}" y="${h - 9}" width="32" height="18" rx="9"/><text x="${pill ? 24 : w - 30}" y="${h + 4}" text-anchor="middle">✎ ${notes}</text></g>` : '';
       const handle = sel.has(n.id) && !n.removed && !['result', 'error'].includes(n.kind) ? `<circle class="handle" data-handle="${esc(n.id)}" cx="${w + 14}" cy="${h / 2}" r="7"><title>Drag to another block to connect</title></circle>` : '';
-      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}`;
+      const cls = `node logic-node kind-${esc(n.kind ?? 'step')}${sel.has(n.id) ? ' selected' : ''}${n.uncertain ? ' uncertain' : ''}${ui.highlight === n.id ? ' highlight' : ''}${n.by === 'user' ? ' by-user' : ''}${n.removed ? ' removed' : ''}${isNew(n) ? ' diff-added' : ''}${n.side ? ' side' : ''}`;
       out += `<g class="${cls}" data-id="${esc(n.id)}" data-kind="${n.kind === 'folded' ? 'group' : 'node'}"${n.kind === 'folded' ? ' data-folded="1"' : ''} data-flow="1" data-logic="1"${n.room ? ` data-room="${esc(n.room)}"` : ''} tabindex="0" role="button" aria-label="${esc(n.label)}" data-testid="logic-${esc(n.id)}" transform="translate(${n.x},${n.y})">${stack}${body}${title}${ports}${chip}${when}${tagMark}${noteMark}${handle}</g>`;
+    }
+    if (aside.size) {
+      const { left, bottom } = logicBounds(layer), text = `${ui.showSide ? '▾' : '▸'} ${aside.size} side detail${aside.size > 1 ? 's' : ''}`;
+      out += `<g class="side-toggle" transform="translate(${left},${bottom + 26})"><rect data-side-toggle="1" width="${text.length * 6.6 + 24}" height="26" rx="13"/><text data-side-toggle="1" x="12" y="17">${text}</text></g>`;
     }
     // Canvas notes: one added in Logic sits where it was put and moves like a block; others (such as what DeNest
     // could not see) are stacked above the blocks.
@@ -825,7 +854,7 @@ export function mountApp(root, model, sync) {
     let top = Math.min(40, ...nodes.map(n => n.y), ...groups.filter(g => g.w).map(g => g.y)) - 24;
     const left = Math.min(0, ...nodes.map(n => n.x));
     for (const note of state.graph.notes.filter(item => item.level === key)) {
-      const w = noteWidth(note), h = noteHeight(note), lines = wrapText(note.text, Math.max(12, Math.floor((w - 20) / 7))).map((line, i) => `<text x="10" y="${22 + i * 18}">${esc(line)}</text>`).join('');
+      const { w, h, lines } = noteShown(note);
       const own = note.layer === 'logic', dx = own && noteDrag?.ids.has(note.id) ? noteDrag.dx : 0, dy = own && noteDrag?.ids.has(note.id) ? noteDrag.dy : 0;
       const x = own ? note.x + dx : left, y = own ? note.y + dy : (top -= h + 12) + 12;
       out += `<g class="note${note.status === 'resolved' ? ' resolved' : ''}${sel.has(note.id) ? ' selected' : ''}" data-id="${esc(note.id)}" data-kind="note"${own ? '' : ' data-flow="1"'} transform="translate(${x},${y})"><rect width="${w}" height="${h}" rx="6"/>${lines}</g>`;
@@ -838,6 +867,7 @@ export function mountApp(root, model, sync) {
   // A dotted end leads to a block on another level: go there and make it pulse.
   function jumpToLogic(link) {
     const graph = st().graph;
+    if (logicOf(graph, link.level)?.nodes.find(n => n.id === link.node)?.side) ui.showSide = true;
     if (!getLevel(graph, link.level)) { flash('That block is no longer on this map'); return; }
     model.enterLevel(link.level);
     fit();
@@ -967,8 +997,8 @@ export function mountApp(root, model, sync) {
     let notes = '';
     for (const p of state.graph.notes.filter((x) => x.level === key)) {
       const pos = at(p);
-      const h = noteHeight(p);
-      const sx = pos.x + noteWidth(p) / 2;
+      const { w: shownW, h, lines } = noteShown(p);
+      const sx = pos.x + shownW / 2;
       const sy = pos.y;
       p.pointers.forEach((ptr, i) => {
         if (ptr.level !== key) return;
@@ -978,8 +1008,7 @@ export function mountApp(root, model, sync) {
         const xy = `x1="${sx}" y1="${sy}" x2="${target[0]}" y2="${target[1]}"`;
         pointers += `<g class="pointer${isDangling ? ' dangling' : ''}" data-note="${esc(p.id)}" data-index="${i}" data-testid="pointer-${esc(p.id)}-${i}"><line class="hit" ${xy}/><line class="vis" ${xy} marker-end="url(#dot)"/></g>`;
       });
-      const lines = wrapText(p.text, Math.max(12,Math.floor((noteWidth(p)-20)/7))).map((l, i) => `<text x="10" y="${22 + i * 18}">${esc(l)}</text>`).join('');
-      notes += `<g class="note${on(p.id)}${mark(p.id)}${p.status === 'resolved' ? ' resolved' : ''}" data-id="${esc(p.id)}" data-kind="note" tabindex="0" role="button" aria-label="${esc(clip(p.text,60))}" data-testid="note-${esc(p.id)}" transform="translate(${pos.x},${pos.y})"><rect width="${noteWidth(p)}" height="${h}" rx="6"/>${lines}${sel.has(p.id) ? `<rect class="resize-handle" data-resize="${esc(p.id)}" x="${-gripSize/2}" y="${h-gripSize/2}" width="${gripSize}" height="${gripSize}"/>` : ''}<circle class="pointer-handle" data-pointer-from="${esc(p.id)}" cx="${noteWidth(p)}" cy="${h}" r="${gripRadius}"/></g>`;
+      notes += `<g class="note${on(p.id)}${mark(p.id)}${p.status === 'resolved' ? ' resolved' : ''}" data-id="${esc(p.id)}" data-kind="note" tabindex="0" role="button" aria-label="${esc(clip(p.text,60))}" data-testid="note-${esc(p.id)}" transform="translate(${pos.x},${pos.y})"><rect width="${shownW}" height="${h}" rx="6"/>${lines}${sel.has(p.id) ? `<rect class="resize-handle" data-resize="${esc(p.id)}" x="${-gripSize/2}" y="${h-gripSize/2}" width="${gripSize}" height="${gripSize}"/>` : ''}<circle class="pointer-handle" data-pointer-from="${esc(p.id)}" cx="${noteWidth(p)}" cy="${h}" r="${gripRadius}"/></g>`;
     }
     world.setAttribute('transform', `translate(${state.view.panX},${state.view.panY}) scale(${state.view.zoom})`);
     viewport.innerHTML = out + pointers + notes + topLayer;
@@ -1070,6 +1099,8 @@ export function mountApp(root, model, sync) {
     svg.setPointerCapture(e.pointerId);
     if(t.dataset?.resize){const id=t.dataset.resize;const item=level().nodes.find(n=>n.id===id)||st().graph.notes.find(n=>n.id===id);const note=st().graph.notes.includes(item);ui.drag={kind:'resize',id,start:p,x:item.x,y:item.y,width:note?noteWidth(item):nodeWidth(item),height:note?noteHeight(item):nodeHeight(item),minWidth:note?120:100};return;}
     if (t.dataset?.phaseClose) { ui.openPhases.delete(t.dataset.phaseClose); ui.drag = null; render(); return; }
+    if (t.dataset?.noteMore) { ui.drag = null; const id = t.dataset.noteMore; ui.openNotes.has(id) ? ui.openNotes.delete(id) : ui.openNotes.add(id); render(); return; }
+    if (t.dataset?.sideToggle) { ui.drag = null; ui.showSide = !ui.showSide; render(); return; }
     if (t.dataset?.fold) { ui.drag = null; act({ type: 'updateLayerGroup', layer: 'logic', id: t.dataset.fold, patch: { folded: true } }); return; }
     if (t.dataset?.handle) { ui.drag = { kind: 'connect', from: t.dataset.handle, start: p }; return; }
     if (t.dataset?.pointerFrom) { ui.drag = { kind: 'point', note: t.dataset.pointerFrom, start: p }; return; }

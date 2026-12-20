@@ -282,7 +282,7 @@ export function attachLogic(map, graph, builder, { depth = 2, maxFloors = 24 } =
   const skip = helpers(graph), floors = {}, budget = { floors: maxFloors };
   const options = { builder, label: defaultLabel, skip, floors, budget, maxBlocks: maxBoxes };
   const room = map.nodes[0]?.engine?.unit;
-  const logic = room ? logicFloor(graph, room, { ...options, depth, levelKey: 'root' }) : null;
+  const logic = room ? logicFloor(graph, room, { ...options, depth, levelKey: 'root', story: true }) : null;
   if (!logic || logic.nodes.length < 2) return;
   delete logic.defs;
   map.layers = { ...(map.layers ?? {}), logic };

@@ -20,7 +20,7 @@ function logicText(graph, only) {
       const outs = logic.edges.filter(e => e.from === n.id && e.to !== n.id).map(e => `${e.label || (e.kind === 'fail' ? 'fails' : '·')} → ${name(e.to)}`);
       const around = logic.edges.filter(e => e.from === n.id && e.to === n.id).map(e => e.label);
       const kind = n.by === 'user' ? "developer's sketch" : n.removed ? 'marked to remove' : { input: 'in', portal: n.portal === 'in' ? 'from one level up' : 'to one level up', result: 'result', error: 'error end', region: 'part', library: 'library', component: 'object call', store: 'stored' }[n.kind];
-      return `  ${n.id} ${n.label}${n.namedBy === 'agent' ? ` = ${n.renamedFrom}` : ''}${kind ? ` (${kind})` : ''}${n.child ? ' ▸ ' + n.child : ''}${n.when ? ` [${n.when}]` : ''}${n.ref ? ' @ ' + n.ref : ''}${n.told ? ` (told by ${n.told.from === 'developer' ? 'the developer' : 'an agent'}, ${n.told.checked ? 'checked' : 'not confirmed'}; fact ${n.told.id})` : ''}${frames.has(n.id) ? ` {${frames.get(n.id).join(' / ')}}` : ''}` +
+      return `  ${n.id} ${n.label}${n.namedBy === 'agent' ? ` = ${n.renamedFrom}` : ''}${kind ? ` (${kind})` : ''}${n.side ? ' (side detail)' : ''}${n.child ? ' ▸ ' + n.child : ''}${n.when ? ` [${n.when}]` : ''}${n.ref ? ' @ ' + n.ref : ''}${n.told ? ` (told by ${n.told.from === 'developer' ? 'the developer' : 'an agent'}, ${n.told.checked ? 'checked' : 'not confirmed'}; fact ${n.told.id})` : ''}${frames.has(n.id) ? ` {${frames.get(n.id).join(' / ')}}` : ''}` +
         `${ins.length ? ' | in: ' + ins.join('; ') : ''}${outs.length ? ' | out: ' + outs.join('; ') : ''}${around.length ? ' | goes around again: ' + around.join(', ') : ''}`;
     }), ...groups].join('\n');
   }).join('\n');

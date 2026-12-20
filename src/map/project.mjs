@@ -6,7 +6,7 @@ import { allIds, getLevel, levelKeys, nextId, validateGraph } from '../canvas/gr
 import { baseOf, currentGraph, fail, findNode, layerNodes, levels, pendingRequests } from './maps.mjs';
 import { boundedRead } from '../read/scanner.mjs';
 import { carryEdits, crosses } from './carry.mjs';
-import { layoutSections } from './layout.mjs';
+import { arrangeLevel } from './layout.mjs';
 import { map as drawMap, expand, locate, readProject, readCorrections, correctionsFile, dataFolder } from './index.mjs';
 
 const unitOf = node => node.room ?? node.engine?.unit ?? null;
@@ -121,7 +121,7 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
     carryEdits(before, graph);
     if (before.words) graph.words = before.words;
     applyNames(graph); // dotted ends follow the names that were carried
-    for (const { layers } of levels(graph)) if (layers?.logic?.groups.some(g => g.by === 'agent') && !layers.logic.nodes.some(n => n.moved)) await layoutSections(layers.logic);
+    for (const { layers } of levels(graph)) if ((layers?.logic?.groups.some(g => g.by === 'agent') || layers?.logic?.nodes.some(n => n.side)) && !layers.logic.nodes.some(n => n.moved)) await arrangeLevel(layers.logic);
     const gone = !graph.engine || graph.engine.entry !== before.engine.entry;
     const { version, operations } = publish(docs, id, graph, [summary, gone ? start : null].filter(Boolean).join(' ') || 'Drawn again from the code.');
     return { operations: [...operations, ...close], result: { redrawn: true, graph, version, notSeen, changed: outline(before) !== outline(graph), ...(gone ? { moved: start } : {}) } };
@@ -161,8 +161,8 @@ export async function nameBlocks({ store }, id, names) {
 // Makes a map easier to read, as the agent words it: names and descriptions for blocks and frames, and steps gathered
 // into sections that show as one block and open. Only wording and grouping: no step, arrow, loop or path is added,
 // taken away or moved into another path, and the code name stays with each block. What the developer named stays.
-export async function refineMap({ store }, id, { title, blocks = {}, data = {}, sections = [], ...rest }) {
-  if (Object.keys(rest).length) fail(`Unknown: ${Object.keys(rest).join(', ')}. Use title, blocks, data and sections`);
+export async function refineMap({ store }, id, { title, blocks = {}, data = {}, sections = [], side = null, ...rest }) {
+  if (Object.keys(rest).length) fail(`Unknown: ${Object.keys(rest).join(', ')}. Use title, blocks, data, sections and side`);
   const text = (value, what, max) => typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, max) : fail(`${what} must be text`);
   return write(store, async docs => {
     const current = currentGraph(docs, id), graph = structuredClone(current), all = levels(graph), kept = [];
@@ -190,15 +190,27 @@ export async function refineMap({ store }, id, { title, blocks = {}, data = {}, 
       touched.add(layer);
       return { layer, name, members, desc: section.desc && text(section.desc, 'A description', 300), open: !!section.open };
     });
+    // Side details of a level: the given list replaces the one before it there.
+    if (side) {
+      const logics = all.map(level => level.layers?.logic).filter(Boolean), owner = key => logics.find(logic => logic.nodes.some(n => n.id === key)) ?? fail(`${key} is not a block on a Logic level of this map`, 404);
+      const levelsOf = new Set(side.length ? side.map(owner) : logics);
+      for (const layer of levelsOf) { touched.add(layer); for (const n of layer.nodes) delete n.side; }
+      for (const key of side) {
+        const n = owner(key).nodes.find(item => item.id === key);
+        if (['result', 'error'].includes(n.kind)) fail(`${n.label}: how the flow ends is never a side detail`);
+        n.side = true;
+      }
+      for (const layer of levelsOf) if (!layer.nodes.some(n => !n.side && !['input', 'portal', 'result', 'error'].includes(n.kind))) fail('That would leave no step on the level');
+    }
     // New sections replace the agent's earlier ones on the same level.
-    for (const layer of touched) layer.groups = layer.groups.filter(g => g.by !== 'agent');
+    for (const layer of new Set(found.map(item => item.layer))) layer.groups = layer.groups.filter(g => g.by !== 'agent');
     for (const { layer, name, members, desc, open } of found) {
       const cut = layer.groups.find(g => !g.removed && (crosses(g.members, members) || (g.by === 'agent' && g.members.some(key => members.includes(key)))));
       if (cut) fail(`Section "${name}" would cut through "${cut.label}" (${cut.members.join(', ')}). Keep a section fully inside or around it`);
       layer.groups.push({ id: nextId('g', allIds(graph)), kind: 'plain', by: 'agent', label: name, ...(desc ? { desc } : {}), ...(open ? {} : { folded: true }), members });
     }
     applyNames(graph, docs['meta/names']);
-    for (const layer of touched) await layoutSections(layer);
+    for (const layer of touched) await arrangeLevel(layer);
     const check = validateGraph({ ...graph, id: 'check' });
     if (!check.ok) fail('That would make an invalid map: ' + check.errors[0]);
     const { version, operations } = publish(docs, id, graph, '');

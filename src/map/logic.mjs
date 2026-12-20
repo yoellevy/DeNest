@@ -66,7 +66,7 @@ const checkItem = (check, item, held) => {
 };
 
 export function logicFloor(graph, rootId, options) {
-  const { builder, label, skip, depth = 0, floors, budget, levelKey = 'root', maxBlocks = 12, outer = null } = options;
+  const { builder, label, skip, depth = 0, floors, budget, levelKey = 'root', maxBlocks = 12, outer = null, story = false } = options;
   const root = graph.units.get(rootId), info = root && graph.files?.get(root.path);
   const shape = options.items ?? info?.facts.shapes?.[root?.symbol];
   if (!shape) return null;
@@ -345,7 +345,10 @@ export function logicFloor(graph, rootId, options) {
     const candidates = [];
     const collect = (list, inside) => { for (const item of paired(list)) for (const sub of inner(item)) { candidates.push({ list: sub, inside }); collect(sub, [...inside, sub]); } };
     collect(shape, []);
-    for (let total = count(shape); total > maxBlocks;) {
+    // story: on the top level, a part that holds most of the steps is what the flow is about. It is shown there, not
+    // tucked into one block, as long as the level stays under twice its usual size.
+    const whole = count(shape), shown = story && whole <= maxBlocks * 2 && candidates.some(c => count(c.list) > whole / 2);
+    for (let total = whole; total > maxBlocks && !shown;) {
       let best = null, bestSize = 0;
       for (const c of candidates) {
         if (chosen.has(c.list) || c.inside.some(list => chosen.has(list))) continue;
@@ -695,7 +698,7 @@ export function logicFloor(graph, rootId, options) {
     if (!n) continue;
     const key = 'sub:' + n.id, before = new Set(Object.keys(floors));
     budget.floors--;
-    const innerLevel = logicFloor(graph, rootId, { ...options, context, items: region.list, checks: region.checks ?? [], choice: region.choice, levelKey: key, outer: { names: [], defs: region.defs } });
+    const innerLevel = logicFloor(graph, rootId, { ...options, story: false, context, items: region.list, checks: region.checks ?? [], choice: region.choice, levelKey: key, outer: { names: [], defs: region.defs } });
     if (!innerLevel || !innerLevel.nodes.some(m => !['input', 'result', 'error'].includes(m.kind))) {
       // Levels built inside a region that is dropped go with it.
       for (const k of Object.keys(floors)) if (!before.has(k)) delete floors[k];

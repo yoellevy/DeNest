@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createModel} from '../src/canvas/model.js';
+import {SEED} from './fixtures/seed.js';
+import {buildBrief} from '../src/canvas/graph.js';
+test('block note is attached atomically, included in briefs, and supports undo/redo',()=>{
+  const model=createModel(SEED['graphs/v1']);
+  const before=structuredClone(model.getState().graph.notes);
+  model.dispatch({type:'addBlockNote',nodeId:'n1',text:'Keep results'});
+  const graph=model.getState().graph;
+  const note=graph.nodes[0].blockNotes[0];
+  assert.equal(note.text,'Keep results');
+  assert.equal(note.pointers,undefined);
+  assert.deepEqual(graph.notes,before);
+  assert.deepEqual(model.getState().selection,['n1']);
+  assert.ok(JSON.stringify(buildBrief(SEED['graphs/v1'],graph)).includes('Keep results'));
+  model.undo(); assert.equal(model.getState().graph.nodes[0].blockNotes,undefined);
+  model.redo(); assert.equal(model.getState().graph.nodes[0].blockNotes.length,1);
+  model.dispatch({type:'updateBlockNote',nodeId:'n1',id:note.id,text:'Updated'});
+  assert.equal(model.getState().graph.nodes[0].blockNotes[0].text,'Updated');
+  assert.deepEqual(model.getState().graph.notes,before);
+  model.dispatch({type:'deleteBlockNote',nodeId:'n1',id:note.id});
+  assert.equal(model.getState().graph.nodes[0].blockNotes.length,0);
+  assert.deepEqual(model.getState().graph.notes,before);
+});

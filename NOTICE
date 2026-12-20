@@ -1,0 +1,18 @@
+DeNest
+Copyright 2026 the DeNest contributors.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes or follows work by others:
+
+- Graphify (https://github.com/Graphify-Labs/graphify), Apache License 2.0, with portions under the MIT License.
+  src/read/module-paths.mjs is ported to JavaScript and changed from Graphify, and one rule in
+  src/read/typescript-tree.mjs follows it. Full notice and licenses: src/read/graphify.NOTICE.
+  DeNest is not affiliated with or endorsed by Graphify.
+- acorn 8.19.0, MIT License. Included as src/read/acorn.cjs. License: src/read/acorn.LICENSE.
+
+Installed as ordinary, unmodified dependencies, not included in this repository:
+
+- @babel/parser, MIT License.
+- elkjs 0.9.3, Eclipse Public License 2.0.
+- zod, MIT License.

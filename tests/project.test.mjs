@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createProjectSync } from '../src/canvas/project.js';
+import { createModel } from '../src/canvas/model.js';
+import { emptyGraph } from '../src/canvas/graph.js';
+import { createFakeClaude } from './fixtures/fake-claude.js';
+import { SEED } from './fixtures/seed.js';
+const settle=()=>new Promise(r=>setTimeout(r,10));
+test('nested project groups prevent cycles and ungroup preserves pipelines',async t=>{
+  const {sync,fake}=await setup(t);
+  await sync.createPipeline();await settle();const second=sync.state.project.activeId;
+  sync.selectProjectItems(['main',second]);const inner=await sync.groupProjectItems('Inner');await settle();
+  sync.selectProjectItems([inner]);const outer=await sync.groupProjectItems('Outer');await settle();
+  assert.equal(sync.state.project.parents[inner],outer);
+  assert.equal(await sync.moveProjectItems([outer],inner),false);
+  assert.equal(sync.state.project.parents[outer],undefined);
+  await sync.renameProjectGroup(inner,'Renamed');await settle();
+  assert.equal(fake.read('meta/project').groups.find(g=>g.id===inner).title,'Renamed');
+  sync.selectProjectItems([outer,inner]);await sync.ungroupProjectItems();await settle();
+  assert.equal(sync.state.project.groups.length,0);
+  assert.equal(sync.state.project.parents.main,undefined);
+  assert.equal(sync.state.project.parents[second],undefined);
+  assert.equal(sync.state.project.pipelines.filter(p=>!p.deleted).length,2);
+});
+test('group deletion checks every descendant and preserves history with a replacement canvas',async t=>{
+  const {sync,fake}=await setup(t);
+  await sync.createPipeline();await settle();const second=sync.state.project.activeId;
+  sync.selectProjectItems(['main',second]);const inner=await sync.groupProjectItems();await settle();
+  sync.selectProjectItems([inner]);const outer=await sync.groupProjectItems();await settle();
+  fake.write('meta/main',{status:'executing'});await settle();
+  assert.equal(await sync.deleteProjectItems(),false);
+  assert.equal(fake.read('pipelines/'+second).deleted,false);
+  fake.write('meta/main',{status:'waiting_user'});await settle();
+  sync.selectProjectItems([outer]);await sync.deleteProjectItems();await settle();
+  assert.equal(fake.read('pipelines/main').deleted,true);
+  assert.equal(fake.read('pipelines/'+second).deleted,true);
+  assert.ok(fake.read('graphs/v1'));
+  assert.equal(sync.state.project.groups.length,0);
+  assert.equal(sync.state.project.pipelines.filter(p=>!p.deleted).length,1);
+  assert.notEqual(sync.state.project.activeId,second);
+});
+test('project hierarchy persists and read-only users cannot mutate it',async t=>{
+  const {sync,fake}=await setup(t);
+  sync.selectProjectItems(['main']);const group=await sync.groupProjectItems();await settle();
+  const seed={'graphs/v1':emptyGraph(),'meta/main':fake.read('meta/main'),'pipelines/main':fake.read('pipelines/main'),'meta/project':fake.read('meta/project')};
+  const other=await setup(t,{seed,owner:false});
+  assert.equal(other.sync.state.project.parents.main,group);
+  other.sync.selectProjectItems([group]);
+  assert.equal(await other.sync.renameProjectGroup(group,'No'),false);
+  assert.equal(await other.sync.ungroupProjectItems(),false);
+  assert.equal(await other.sync.deleteProjectItems(),false);
+  assert.equal(other.fake.log.writes.length,0);
+});
+async function setup(t, options={}) {
+  const fake=createFakeClaude(options);
+  const values=new Map();
+  const storage={get:k=>values.get(k),set:(k,v)=>values.set(k,v),remove:k=>values.delete(k)};
+  const model=createModel(emptyGraph());
+  const sync=createProjectSync({claude:fake.claude,model,storage});
+  await sync.start(); await settle();
+  t.after(()=>sync.stop());
+  return {fake,model,sync,storage};
+}
+
+test('project sync forwards map-inside requests with the selected block and current version',async t=>{
+  const {fake,sync}=await setup(t,{seed:SEED});
+  await sync.requestSubgraph('n1');
+  const events=[...fake.docs.keys()].filter(path=>path.startsWith('events/')).map(path=>fake.read(path));
+  assert.equal(events.length,1);
+  assert.equal(events[0].type,'subgraph');assert.equal(events[0].nodeId,'n1');assert.equal(events[0].version,'v1');
+});
+
+test('map-inside saves unsent blocks and scopes the request to the active pipeline',async t=>{
+  const {fake,model,sync}=await setup(t);
+  await sync.createPipeline();await settle();const pipeline=sync.state.project.activeId;
+  model.dispatch({type:'addNode',x:20,y:30});const id=model.getState().graph.nodes[0].id;
+  await sync.requestSubgraph(id);
+  const base=`pipelines/${pipeline}/`;
+  const events=[...fake.docs.keys()].filter(path=>path.startsWith(base+'events/')).map(path=>fake.read(path));
+  assert.deepEqual(events.map(event=>event.type),['send','subgraph']);
+  const request=events[1];assert.equal(request.nodeId,id);
+  assert.ok(fake.read(base+'graphs/'+request.version).nodes.some(node=>node.id===id));
+  assert.equal(model.getState().dirty,false);
+});
+test('new project starts empty; create/switch preserves separate unsent drafts; rename persists',async t=>{
+  const {fake,model,sync}=await setup(t);
+  assert.equal(sync.state.project.activeId,'main');
+  assert.equal(model.getState().graph.nodes.length,0);
+  model.dispatch({type:'addNode',x:20,y:30});
+  await sync.createPipeline(); await settle();
+  const id=sync.state.project.activeId;
+  assert.notEqual(id,'main');
+  assert.equal(model.getState().graph.nodes.length,0);
+  await sync.renamePipeline('Training');
+  assert.equal(fake.read(`pipelines/${id}`).title,'Training');
+  await sync.switchPipeline('main'); await settle();
+  assert.equal(model.getState().graph.nodes.length,1);
+  assert.equal(model.getState().dirty,true);
+  await sync.switchPipeline(id); await settle();
+  assert.equal(model.getState().graph.nodes.length,0);
+  assert.equal(sync.state.chat.length,0);
+});
+test('legacy history is preserved and late replies stay in their original pipeline',async t=>{
+  const {fake,model,sync}=await setup(t,{seed:SEED});
+  assert.equal(model.getState().graph.nodes.length,3);
+  await sync.createPipeline(); await settle();
+  const id=sync.state.project.activeId;
+  model.dispatch({type:'addNode',x:0,y:0});
+  await sync.send();
+  assert.equal(fake.log.pings.at(-1).data.pipelineId,id);
+  assert.equal(fake.read(`pipelines/${id}/graphs/v2`).nodes.length,1);
+  await sync.switchPipeline('main'); await settle();
+  fake.write(`pipelines/${id}/graphs/v3`,{...emptyGraph('v3'),parent:'v2'});
+  fake.write(`pipelines/${id}/meta/main`,{currentVersion:'v3',status:'waiting_user'});
+  await settle();
+  assert.equal(model.getState().graph.nodes.length,3);
+  assert.equal(sync.state.loaded,'v1');
+  await sync.switchPipeline(id); await settle();
+  assert.equal(sync.state.loaded,'v3');
+  assert.equal(model.getState().graph.nodes.length,0);
+});
+test('delete removes pipeline from list; deleting last creates a fresh canvas',async t=>{
+  const {fake,model,sync}=await setup(t,{seed:SEED});
+  await sync.deletePipeline(); await settle();
+  assert.equal(fake.read('pipelines/main').deleted,true);
+  assert.equal(sync.state.project.pipelines.filter(p=>!p.deleted).length,1);
+  assert.equal(model.getState().graph.nodes.length,0);
+  assert.equal(fake.read('graphs/v1').nodes.length,3);
+});
+test('read-only cannot create, rename or delete; active work blocks deletion',async t=>{
+  const a=await setup(t,{seed:SEED,owner:false});
+  assert.equal(await a.sync.createPipeline(),false);
+  assert.equal(await a.sync.renamePipeline('Oops'),false);
+  assert.equal(await a.sync.deletePipeline(),false);
+  assert.equal(a.fake.log.writes.length,0);
+  const b=await setup(t);
+  await b.sync.send();
+  assert.equal(await b.sync.deletePipeline(),false);
+  assert.equal(b.fake.read('pipelines/main').deleted,false);
+});

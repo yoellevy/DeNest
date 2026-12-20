@@ -1,0 +1,5 @@
+node_modules/
+.denest/
+graphify-out/
+.env*
+*.log

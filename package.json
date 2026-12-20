@@ -1,0 +1,19 @@
+{
+  "name": "denest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local map of one flow of your code, to open, edit and send back to your coding agent.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.19",
+    "elkjs": "0.9.3",
+    "zod": "4.6.7"
+  }
+}

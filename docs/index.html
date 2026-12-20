@@ -3,587 +3,819 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7faf6">
 <title>DeNest | See the logic in your code</title>
 <meta name="description" content="DeNest draws one flow of your code as a small map. Open it step by step, change it, and your coding agent changes the code. Free, open source and local.">
-<meta name="theme-color" content="#071c3e">
 <link rel="canonical" href="https://denest.ai/">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://denest.ai/">
 <meta property="og:title" content="DeNest: see the logic in your code">
 <meta property="og:description" content="One flow of your code as a small map. Open it, change it, and your coding agent changes the code.">
-<meta property="og:image" content="https://denest.ai/mansion.jpg">
+<meta property="og:image" content="https://denest.ai/estate.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#071c3e;--ink:#ecf4ff;--soft:#a9c3e6;--line:#2b4d80;--blue:#9bc7ff;--fill:#12366f;--deep:#05152f;--add:#6fd3a2;--del:#f59aa0;--mod:#e6c474;--mono:ui-monospace,Consolas,Menlo,monospace}
+:root{--paper:#f7faf6;--ink:#112e2b;--soft:#4c6460;--green:#06775f;--line:#d3e0d9;--mono:Consolas,"Liberation Mono",monospace;--track:0%}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:24px;background:var(--bg)}
-body{margin:0;color:var(--ink);font:16px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
- background:linear-gradient(rgba(155,199,255,.05) 1px,transparent 1px) 0 0/100% 26px,linear-gradient(90deg,rgba(155,199,255,.05) 1px,transparent 1px) 50% 0/26px 100%,radial-gradient(1100px 760px at 64% 330px,#133f80,transparent) no-repeat,var(--bg)}
-h1,h2,h3,h4,p,pre,ol{margin:0;padding:0}a{color:inherit}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:6px}
-.wrap{width:min(100% - 64px,1320px);margin-inline:auto}
-.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;z-index:9;background:var(--ink);color:var(--bg);padding:10px 14px}
-header{display:flex;justify-content:space-between;align-items:center;height:84px}
-.brand{display:flex;align-items:center;gap:12px;font-size:25px;font-weight:700;letter-spacing:-.04em;text-decoration:none}
-.brand svg{width:68px;height:48px;fill:var(--ink);stroke:#0a2754;stroke-width:5;paint-order:stroke;overflow:visible}
-nav{display:flex;gap:30px}nav a,footer a{text-decoration:none;color:var(--soft)}nav a:hover,footer a:hover{color:var(--ink)}
-#hero{display:grid;grid-template-columns:minmax(330px,5fr) 11fr;align-items:center;column-gap:clamp(28px,4vw,64px);row-gap:26px;padding-block:clamp(10px,3vh,36px) clamp(60px,9vh,104px)}
-h1{font-size:clamp(40px,4.5vw,66px);line-height:1.03;letter-spacing:-.045em;font-weight:650;text-wrap:balance}
-.pitch p{font-size:18px;line-height:1.5;color:var(--soft);margin-top:18px;max-width:34ch;text-wrap:pretty}
-.act{display:flex;align-items:center;gap:22px;margin-top:24px}
-.btn{background:var(--ink);color:#0a2550;font-weight:650;text-decoration:none;border-radius:9px;padding:11px 20px}.btn:hover{background:#fff}
-.plain{color:var(--ink);text-underline-offset:5px;text-decoration-color:var(--blue)}
-.film{position:relative;aspect-ratio:16/9;background:url(mansion.jpg) center/cover;border-radius:6px;overflow:hidden;box-shadow:0 24px 70px rgba(2,10,26,.5)}
-.film canvas{display:block;width:100%;height:100%}
-#toggle{position:absolute;left:2.7%;bottom:4.8%;font-size:13px;padding:5px 12px;background:rgba(8,32,71,.88);border:1px solid rgba(185,218,255,.55);border-radius:4px}#toggle:hover{background:#17407f}
-#chapters{list-style:none;grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:20px}
-#chapters button{display:flex;flex-direction:column;width:100%;height:100%;text-align:left;padding:13px 0 0;border-top:2px solid var(--line);color:var(--soft);position:relative}
-#chapters b{display:block;font-weight:600}#chapters span{display:block;font-size:15px;line-height:1.4;max-width:28ch}
-#chapters button:hover b,#chapters [aria-pressed=true] b{color:var(--ink)}
-#chapters [aria-pressed=true]:after{content:"";position:absolute;left:0;right:0;top:-2px;height:2px;background:var(--blue);transform-origin:0 0;transform:scaleX(var(--p,0))}
-h2{font-size:clamp(32px,3.4vw,46px);letter-spacing:-.035em;font-weight:650;line-height:1.1}
-#tabs{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0 14px}
-#tabs button{padding:8px 15px;border-radius:8px;color:var(--soft);border:1px solid transparent}#tabs button:hover{color:var(--ink);border-color:var(--line)}
-#tabs button[aria-pressed=true]{background:var(--ink);color:#0a2550;font-weight:600}
-.canvas{border:1px solid #3a629c;border-radius:12px;overflow:hidden;background:#0a2550}
-.bar{display:flex;align-items:center;gap:14px;min-height:56px;padding:10px 22px;border-bottom:1px solid var(--line)}.bar h3{font-size:18px;font-weight:600;letter-spacing:-.01em}
-#back,#open{border:1px solid #4f7dbd;border-radius:7px;padding:4px 13px;font-size:14px}#back:hover,#open:hover{background:var(--fill)}
-#back[hidden],#open[hidden],[hidden]{display:none}
-.sheet{padding:18px 20px;background:linear-gradient(rgba(155,199,255,.06) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,rgba(155,199,255,.06) 1px,transparent 1px) 0 0/24px 24px}
-#map{display:block;width:100%;height:auto;max-height:480px;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:visible}
-.node{cursor:pointer;outline-offset:4px}.node .body,.node .back{fill:var(--fill);stroke:#7fa9e0;stroke-width:1.4}.node .back{fill:#0d2a59}
-.node .title{font-size:14px;font-weight:600;fill:var(--ink)}.node .sub{font-size:12px;fill:var(--soft)}
-.input .body,.above .body{fill:#0a2550;stroke-dasharray:5 4}.result .body{fill:#15505c}
-.node:hover .body{stroke:#fff}.node[aria-pressed=true] .body{stroke:#fff;stroke-width:2.6;fill:#1d56a8}
-.edge path{fill:none;stroke:#86aee3;stroke-width:1.5}.edge .tip{fill:#86aee3;stroke:none}
-.added .body{stroke:var(--add);fill:#164a4b;stroke-width:2}.deleted .body{stroke:var(--del);fill:#472f4a;stroke-dasharray:6 4;stroke-width:2}.modified .body{stroke:var(--mod);fill:#4b4a45;stroke-width:2}
-.added .sub{fill:var(--add)}.deleted .sub{fill:var(--del)}.modified .sub{fill:var(--mod)}
-.node.added[aria-pressed=true] .body{fill:#1d6460}.node.deleted[aria-pressed=true] .body{fill:#633a54}.node.modified[aria-pressed=true] .body{fill:#656049}
-.edge.added path{stroke:var(--add)}.edge.added .tip{fill:var(--add)}.edge.deleted path{stroke:var(--del);stroke-dasharray:6 4}.edge.deleted .tip{fill:var(--del)}
-.data,.flabel,.when,.more{font-size:12px;pointer-events:none}.data.over{font-size:11.5px}.data{fill:#d7e7fd}.data-bg{fill:#0a2550;stroke:#3a629c}
-.frame{fill:rgba(155,199,255,.07);stroke:#6f9ad4;stroke-dasharray:6 4}.frame.branch{fill:none;stroke:#b79a5a}.frame.path{fill:rgba(230,196,116,.05);stroke:#7a6c4b}
-.flabel{fill:var(--blue)}.flabel-bg{fill:#0d2d60;stroke:#3a629c}.when{fill:var(--mod)}.when-bg{fill:#0d2d60;stroke:#7a6c4b}
-.more{fill:var(--ink);pointer-events:auto}.more-bg{fill:#2a66bd;stroke:#9bc7ff}
-.detail{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);border-top:1px solid var(--line);height:238px}
-.about{padding:20px 22px;overflow:auto}.about h4{font-size:19px;font-weight:600;letter-spacing:-.015em}.about p{color:var(--soft);margin-top:5px}#open{margin-top:12px}.about #hint{font-size:14px;margin-top:14px}
-.source{background:var(--deep);padding:16px 22px;display:flex;flex-direction:column;min-height:0}
-#where{font:13px var(--mono);color:var(--blue);margin-bottom:8px}.source pre{overflow:auto;padding-inline:6px;margin-inline:-6px;position:relative;flex:1;font:14px/1.6 var(--mono)}
-#code{display:block;width:max-content;min-width:100%}#code span{display:block;white-space:pre}#code .mark{background:#1d4e92;box-shadow:-6px 0 #1d4e92,6px 0 #1d4e92}#map.tall .title{font-size:13.6px}#code .add{color:var(--add)}#code .del{color:var(--del)}
-.small{font-size:14px;color:var(--soft);margin-top:12px}
-#facts{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;padding-block:clamp(56px,9vh,96px)}#facts h3{font-size:18px;font-weight:600}#facts p{color:var(--soft);margin-top:6px}
-#install{display:grid;grid-template-columns:5fr 7fr;gap:clamp(28px,5vw,72px);align-items:center;padding-bottom:clamp(64px,10vh,110px)}#install p{margin-top:12px;max-width:52ch}
-.term{background:var(--deep);border:1px solid #3a629c;border-radius:12px;padding:26px;position:relative}.term pre{font:clamp(13px,1.25vw,17px)/2 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;padding-right:64px}
-#copy{position:absolute;right:16px;top:14px;font-size:14px;border:1px solid #4f7dbd;border-radius:7px;padding:3px 12px}#copy:hover{background:var(--fill)}
-footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:24px 0 34px;color:var(--soft);font-size:15px}
-@media(max-width:1020px){#hero{grid-template-columns:1fr}.pitch p{max-width:56ch}
- #chapters{gap:12px}#chapters span{font-size:14px}#facts,#install{grid-template-columns:1fr;gap:26px}}
-@media(max-width:760px){.wrap{width:calc(100% - 36px)}header{height:72px}.brand{font-size:22px;gap:8px}.brand svg{width:54px;height:38px}nav{gap:16px;font-size:15px}
- #hero{row-gap:20px}.film{margin-inline:-18px;border-radius:0}#chapters{grid-template-columns:1fr;gap:0}#chapters button{padding:9px 0}#chapters span{display:none}#chapters [aria-pressed=true] span{display:block;max-width:none}#toggle{left:12px;bottom:12px}
- .sheet{padding:14px 8px}#map{max-height:none;max-width:420px;margin:auto}.bar{padding:10px 16px}.detail{grid-template-columns:minmax(0,1fr);height:auto}.about{min-height:190px}.source{height:250px;padding:14px 16px}.source pre{font-size:13px}.term{padding:18px}.term pre{padding:34px 0 0}}
-@media(max-width:380px){nav a:nth-child(2){display:none}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+html{scroll-behavior:auto}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 "Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a,button{color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+button{border:0;background:none;padding:0}
+a:focus-visible,button:focus-visible{outline:3px solid #21a181;outline-offset:5px}
+a:hover,footer a:hover{color:var(--green)}
+h1,h2,h3,p,pre{margin:0}
+button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.sprite,.skip:not(:focus){position:absolute;width:0;height:0;overflow:hidden}
+.skip:focus{position:fixed;top:1rem;left:1rem;z-index:9;background:white;padding:12px}
+.wrap{width:min(88%,1270px);margin-inline:auto}
+.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#story{height:363svh;position:relative}
+.stage{height:100svh;position:sticky;top:0;display:grid;grid-template-rows:clamp(72px,10svh,96px) minmax(185px,27svh) 1fr clamp(85px,12svh,125px);overflow:hidden;isolation:isolate;background:radial-gradient(ellipse 62% 39% at 50% 67%,#dff4ea,transparent)}
+.stage:before,.diagram:before{position:absolute;inset:0;content:'';pointer-events:none;z-index:-1;background-image:linear-gradient(#39786212 1px,transparent 1px),linear-gradient(90deg,#39786212 1px,transparent 1px);background-size:42px 42px;background-position:center;mask-image:linear-gradient(transparent 15%,black 56%,#000 78%,transparent 94%)}
+header,nav,.brand,.btn,.rail,.stops,.prompt,footer,footer div,.docs,.terminal-title,.terminal-title span,#copy,.question{display:flex;align-items:center}
+header,footer,.terminal-title,.question{justify-content:space-between}
+header{border-bottom:1px solid var(--line)}
+.brand{font-size:28px;font-weight:400;letter-spacing:-1.4px;gap:10px;color:#0e2825}
+.brand svg{width:50px;height:43px}
+.brand b{font-weight:700}
+nav{gap:clamp(22px,3vw,42px);font-size:15px;font-weight:500}
+.btn,.docs{gap:10px;font-weight:600}
+.btn svg,.docs svg{width:20px;height:20px}
+.btn{border-radius:9px;min-height:44px;padding:0 20px;transition:background .2s}
+.primary{background:var(--ink);color:#fff}
+.primary:hover{background:var(--green);color:#fff}
+.intro{text-align:center;align-self:center;padding:2.5svh 16px 0;z-index:1}
+h1,h2{font-family:"Segoe UI",Arial,sans-serif;font-weight:600;letter-spacing:-.064em;line-height:1.07;text-wrap:balance}
+h1{font-size:clamp(46px,min(6.35vw,9.3svh),106px)}
+em{color:var(--green);font-style:normal}
+.intro p{font-size:clamp(17px,2.18svh,22px);letter-spacing:-.016em;color:var(--soft);line-height:1.5;max-width:32em;margin:clamp(12px,2svh,25px) auto 0;text-wrap:balance}
+.drawing{position:relative;min-height:0;width:min(90vw,1490px);margin:0 auto;align-self:stretch}
+.drawing canvas{position:absolute;inset:0;width:100%;height:100%;mask-image:linear-gradient(transparent,#000 5%,#000 95%,transparent)}
+.frame{position:absolute;inset:8% 2% 7%;border-block:1px dashed #53897d45}
+.frame i{--x:0%;--y:0%;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);color:#609286}
+.frame i:nth-child(even){--x:100%}.frame i:nth-child(n+3){--y:100%}
+.frame i:before,.frame i:after{content:'';position:absolute;left:-6px;top:0;height:1px;width:13px;background:currentColor}
+.frame i:after{transform:rotate(90deg)}
+.rail{display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;border-top:1px solid var(--line)}
+.prompt,.count{font-size:14px;color:var(--soft);gap:9px}
+.prompt svg{height:23px;width:23px;stroke-width:1.4}
+.count{font-family:var(--mono);justify-self:end;word-spacing:6px}
+.count b{font-weight:600;color:var(--green)}
+.stops{position:relative;justify-content:center;--spacing:clamp(95px,10.5vw,158px);isolation:isolate}
+.stops:before{content:"";position:absolute;left:12.5%;width:75%;top:11px;background:linear-gradient(to right,var(--green) var(--track),#c5d6ce var(--track));height:2px;z-index:-1}
+.stops button{width:var(--spacing);font-size:14px;color:var(--soft);display:grid;justify-items:center;gap:5px;line-height:1.5;white-space:nowrap;font-weight:500}
+.stops button:before{content:"";box-sizing:border-box;width:10px;height:10px;border-radius:50%;margin:7px;background:#fff;border:2px solid #a2bdb4;box-shadow:0 0 0 4px var(--paper);transition:.25s}
+.stops button:is([aria-pressed=true],:hover){color:var(--green)}
+.stops button:is([aria-pressed=true],:hover):before{background:var(--green);border-color:var(--green);box-shadow:0 0 0 5px #c5e6da;transform:scale(1.07)}
+.stops button[aria-pressed=true]{font-weight:650}
+#examples{padding:clamp(46px,6.5svh,88px) 0;background:white;border-block:1px solid var(--line)}
+h2{font-size:clamp(40px,4.5vw,70px)}
+.section-top{text-align:center}
+.section-top p,#install p{font-size:18px;color:var(--soft);margin-top:16px;text-wrap:balance}
+#install{display:grid;grid-template-columns:1fr 1.15fr;align-items:center;gap:5vw;padding-block:clamp(70px,10vw,140px)}
+#install p{max-width:26em}
+.docs{color:var(--green);margin-top:24px;width:fit-content}
+.docs:hover{text-decoration:underline}
+.terminal{background:#102d29;border-radius:16px;color:#fff;box-shadow:0 10px 25px #092f2210}
+.terminal-title{padding:13px 24px;border-bottom:1px solid #ffffff29;font-size:14px}
+.terminal-title span,#copy{gap:9px}
+#copy{color:#b1ead8;padding:6px}
+#copy:hover{color:white}
+#copy svg{width:17px}
+.terminal pre{padding:24px;color:#dcffee;font-size:clamp(14px,1.16vw,18px);line-height:1.95;white-space:pre-wrap;overflow-wrap:anywhere}
+code,pre{font-family:var(--mono)}
+small{display:block;margin-top:14px;color:var(--soft);font-size:14px}
+footer{border-top:1px solid var(--line);padding:30px 0;font-size:15px;color:var(--soft)}
+footer>a{font-size:21px;font-weight:650;letter-spacing:-1px;color:var(--ink)}
+footer div{gap:28px}
+@media(max-width:920px){
+ .wrap{width:92%}.rail{gap:0}.stops{--spacing:95px}.prompt{font-size:13px}
+ #install{grid-template-columns:1fr;gap:36px}.drawing{width:98vw}
+}
+@media(max-width:730px){
+ .stage{grid-template-rows:72px 31svh 1fr clamp(105px,15svh,135px)}
+ .wrap{width:90%}nav{gap:18px;font-size:14px}.brand{font-size:22px;gap:6px}.brand svg{width:39px}
+ .btn{min-height:39px;padding:0 12px;gap:7px}
+ .intro{padding-top:4svh}.intro p{font-size:clamp(16px,2.1svh,19px);max-width:24em}
+ h1{font-size:clamp(38px,min(11.7vw,6.65svh),62px);max-width:10em;margin:auto}
+ .rail{display:flex;flex-direction:column-reverse;justify-content:center;gap:14px}
+ .count{display:none}.stops{--spacing:min(22vw,110px)}.stops button{font-size:13px}
+ .prompt svg{height:19px;width:19px}.drawing{width:99vw}
+ .frame{inset:15% 5%}.stage:before{background-size:28px 28px}
+ .section-top p,#install p{font-size:16px}
+}
+@media(max-width:560px){
+ .btn span{display:none}.btn{padding:0 10px}nav{gap:14px}
+ .terminal pre{padding:17px;font-size:clamp(11px,3.25vw,15px)}.terminal-title{padding:10px 15px}
+}
+@media(max-height:690px){
+ .stage{grid-template-rows:64px 31svh 1fr 82px}
+ .intro{padding-top:1svh}.intro p{font-size:16px;margin-top:10px}.rail{gap:5px}
+}
+@media(max-height:530px){
+ .stage{position:relative;min-height:590px;grid-template-rows:62px 170px 1fr 85px}#story{height:auto}
+ .intro h1{font-size:38px}.intro p{font-size:15px}.prompt{visibility:hidden}.drawing{width:94vw}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+@media print{#story,.stage{height:auto;position:static}.drawing{height:35vw}.rail{display:none}}
+#categories,.question span,#categories button,.node,.filename{display:flex;align-items:center}
+#categories{gap:6px;justify-content:center;margin:26px 0 17px;flex-wrap:wrap}
+#categories button{gap:8px;border-radius:10px;border:1px solid transparent;font-size:15px;font-weight:550;padding:10px 16px;color:#46615b}
+#categories button:hover,.question button:hover{background:#edf5ef}
+#categories button[aria-pressed=true]{background:var(--ink);color:white}
+#categories .ic{width:18px;height:18px}
+.workbench{border:1px solid #cddcd4;box-shadow:0 14px 34px #173e3210;border-radius:19px;overflow:hidden;background:var(--paper)}
+.question{background:#fff;min-height:78px;padding:15px 3.2%;gap:14px;border-bottom:1px solid var(--line)}
+.question h3{font-size:clamp(18px,1.7vw,23px);font-weight:600;letter-spacing:-.03em;line-height:1.3}
+.question span{border:1px solid var(--line);background:#f0f5f2;border-radius:10px;padding:3px;gap:3px}
+.question button{font-size:14px;border:1px solid transparent;border-radius:7px;padding:6px 15px;font-weight:550;color:var(--soft)}
+.question button[aria-pressed=true]{background:white;border-color:#d1e1d8;color:var(--green);box-shadow:0 1px 4px #123c2a0d}
+.diagram{position:relative;isolation:isolate;padding:15px 3.2%}
+.diagram:before{mask-image:none;background-size:25px 25px}
+.inspector{min-height:165px;display:grid;grid-template-columns:1fr 1.2fr;border-top:1px solid var(--line);background:#fff}
+.note,.source{padding:22px clamp(18px,3vw,40px)}
+.note strong{display:block;font-size:19px;letter-spacing:-.02em;font-weight:600}
+.note p{margin-top:7px;color:var(--soft);max-width:45ch;font-size:16px;line-height:1.45}
+.source{border-left:1px solid var(--line);background:#14322f;color:#ebf8f1}
+.filename{font-size:13px;color:#b3d3c8;font-family:var(--mono);margin-bottom:9px}
+.source pre{font-size:clamp(13px,1.09vw,16px);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.source code span{display:block}
+.source b,.source .new{color:#74ebbf;font-weight:500}.source .old,.source .old b{color:#ffb6ae}
+@media(max-width:1030px){
+ #categories button{padding:9px 10px;font-size:14px}.node{gap:6px}.node .ic{width:17px}
+}
+@media(max-width:760px){
+ .question{flex-direction:column;align-items:flex-start;padding:16px}
+ .question button{font-size:13px;padding:5px 10px}
+ #categories{gap:4px;margin:24px 0 15px}#categories button{padding:7px 9px;gap:5px;font-size:14px}
+ #categories .ic{width:16px}
+ .diagram{padding:15px 10px}
+ .node{font-size:14px;height:44px;max-width:174px;gap:6px}
+ .inspector{grid-template-columns:1fr}
+ .source,.note{padding:17px 20px}
+ .note strong{font-size:17px}.note p{font-size:15px}
+ .source{border:0}
+}
+@media(max-width:385px){.node{font-size:13px;gap:4px}.node .ic{width:15px}#categories .ic{display:none}}
+/* Flow maps */
+.diagram{padding:18px 1.4%}
+#map{display:block;width:100%;height:auto;font-family:"Segoe UI",system-ui,sans-serif;overflow:visible}
+.nd{cursor:pointer;outline:none}.nd .body{fill:#fff;stroke:#6c9d8f;stroke-width:1.5;filter:drop-shadow(0 3px 3px #1a463416);transition:stroke .2s,fill .2s}
+.nd .back{fill:#e1f2eb;stroke:#6c9d8f;stroke-width:1.5}
+.nd .title{font-size:14px;font-weight:600;letter-spacing:-.018em;fill:var(--ink)}.nd .ic{color:var(--green);stroke-width:1.7}
+.nd.input .body{fill:var(--ink);stroke:var(--ink)}.nd.input .title{fill:#fff}.nd.input .ic{color:#a2decb}
+.nd.above .body{fill:#ebf6ef;stroke-dasharray:5 4;filter:none}.nd.result .body{fill:#e1f2eb}
+.nd:hover .body{stroke:#028066;filter:drop-shadow(0 4px 7px #13715530)}.nd:focus-visible .body{stroke:#028066;stroke-width:3}
+.nd[aria-pressed=true] .body{fill:#d7f4e8;stroke:#008569;stroke-width:2.2;filter:drop-shadow(0 0 0 #0000) drop-shadow(0 0 5px #5bbfa3)}
+.nd.input[aria-pressed=true] .body{fill:#1d4a45}
+.nd.added .body{fill:#def7e9;stroke:#006b50}.nd.added .title{fill:#006b50}
+.nd.deleted .body{fill:#fff0f0;stroke:#9c3543;stroke-dasharray:6 4}.nd.deleted .title{fill:#9c3543}.nd.deleted .ic{color:#9c3543}
+.nd.modified .body{fill:#fff6da;stroke:#85510a}.nd.modified .title{fill:#85510a}.nd.modified .ic{color:#85510a}
+.edge path{fill:none;stroke:#4f9583;stroke-width:1.8}.edge .tip{fill:#4f9583;stroke:none}
+.edge.added path{stroke:#067c62;stroke-width:2.2}.edge.added .tip{fill:#067c62}.edge.deleted path{stroke:#b7505b;stroke-dasharray:6 4}.edge.deleted .tip{fill:#b7505b;stroke-dasharray:none}
+.dot{fill:#067c62;stroke:#fff;stroke-width:1.5;pointer-events:none}.dot.deleted{fill:#b7505b}
+.data{font:600 11.5px var(--mono);fill:#46675f;pointer-events:none}.data-bg{fill:#f7faf6}.data.over{font-size:11px}
+.flabel,.when,.more,.tag{font-size:12px;font-weight:600;pointer-events:none}.frame{fill:#0677600b;stroke:#8fb8ab;stroke-width:1.3;stroke-dasharray:6 4}
+.frame.branch{fill:none;stroke:#cfa65c}.frame.path{fill:#fffaf0;stroke:#e0c894}.flabel{fill:var(--green)}.flabel-bg{fill:#fff;stroke:#bcd5ca}
+.when{fill:#85510a}.when-bg{fill:#fff6da;stroke:#dcb873}.more{fill:#fff;pointer-events:auto}.more-bg{fill:var(--green)}
+.tag.added{fill:#006b50}.tag.deleted{fill:#9c3543}.tag.modified{fill:#85510a}.tag-bg{fill:#fff;stroke:#006b50}.tag-bg.deleted{stroke:#9c3543}.tag-bg.modified{stroke:#85510a}
+.question button[hidden],#open[hidden]{display:none}
+.question #back:not([hidden]){display:inline-flex;align-items:center;gap:7px;border:1px solid #c6d8cf;background:#fff;color:var(--ink);border-radius:9px;padding:7px 14px}.question #back:hover{background:#edf5ef}#back .ic{width:16px;height:16px}
+#open{margin-top:14px;border:1px solid var(--green);color:var(--green);border-radius:9px;padding:6px 14px;font-size:14px;font-weight:600}#open:hover{background:#e1f2eb}
+.inspector{height:212px}.note,.source{min-height:0;overflow:auto}.source{display:flex;flex-direction:column}.source pre{flex:1;overflow:auto;position:relative;white-space:pre}
+#snippet{display:block;width:max-content;min-width:100%}#snippet span{white-space:pre}#snippet .mark{background:#1f5a52}#snippet .add{color:#74ebbf}#snippet .del{color:#ffb6ae}
+@media(max-width:760px){.inspector{height:auto}.note{min-height:150px}.source{height:230px}#map{max-width:460px;margin:auto}.diagram{padding:14px 6px}}
+/* Agents */
+.terminal-title{padding:10px 14px;gap:10px}#agents{display:flex;gap:2px;flex-wrap:wrap}
+#agents button{padding:6px 11px;border-radius:7px;font-size:14px;color:#a9cabf}#agents button:hover{color:#fff}#agents [aria-pressed=true]{background:#ffffff1f;color:#fff;font-weight:600}
+.terminal{min-width:0}.terminal pre{height:8.6em;overflow:auto;font-size:clamp(13px,1.05vw,16px);line-height:1.8}.terminal pre.prompt-text{font-size:13px;line-height:1.6;height:10.6em}
+#install>div{min-width:0}
+@media(max-width:560px){#agents button{padding:6px 8px;font-size:13px}.terminal pre{font-size:12.5px;padding:16px}#copy span{display:none}}
 </style>
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="git" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.25.8-.56v-2.18c-3.27.71-3.96-1.39-3.96-1.39-.53-1.36-1.3-1.72-1.3-1.72-1.06-.73.08-.72.08-.72 1.18.09 1.8 1.21 1.8 1.21 1.04 1.8 2.74 1.28 3.41.98.11-.76.41-1.28.75-1.57-2.6-.3-5.34-1.3-5.34-5.8 0-1.28.46-2.33 1.21-3.15-.12-.3-.52-1.49.12-3.1 0 0 .98-.31 3.22 1.2a11.2 11.2 0 0 1 5.86 0c2.24-1.51 3.22-1.2 3.22-1.2.64 1.61.24 2.8.12 3.1.75.82 1.2 1.87 1.2 3.15 0 4.51-2.74 5.5-5.35 5.79.42.36.8 1.08.8 2.18v3.22c0 .31.2.67.81.56A11.7 11.7 0 0 0 12 .6Z"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h7"/></symbol>
+<symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 8V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2"/></symbol>
+<symbol id="mouse" viewBox="0 0 24 24"><rect x="5.5" y="1.5" width="13" height="21" rx="6.5"/><path d="M12 6v4"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/></symbol>
+<symbol id="data" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 4.6 16 4.6 16 0v-13M4 12c0 4.6 16 4.6 16 0"/></symbol>
+<symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h.2M9 6.5h.2"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="5" r="3"/><path d="M6 8v8c.1-6 12 0 12-8"/></symbol>
+<symbol id="decision" viewBox="0 0 24 24"><path d="M12 2 22 12 12 22 2 12Z"/><path d="M12 9v3m0 3v.1"/></symbol>
+<symbol id="repeat" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4M4 11V9q0-3 3-3h13M8 22l-4-4 4-4m12-1v2q0 3-3 3H4"/></symbol>
+<symbol id="model" viewBox="0 0 24 24"><path d="m12 2 10 5.5v9L12 22 2 16.5v-9L12 2Zm0 20v-9l10-5.5M12 13 2 7.5M7 5l10 5.5"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><path d="M3 12h3c6 0 3-7 10-7h5m-4-4 4 4-4 4M5 12c7 0 4 7 11 7h5m-4-4 4 4-4 4"/></symbol>
+</defs></svg>
 <a class="skip" href="#examples">Skip to examples</a>
-<header class="wrap">
- <a class="brand" href="#top" aria-label="DeNest home"><svg id="mark" viewBox="50 88 380 270" aria-hidden="true"></svg>DeNest</a>
- <nav><a href="#examples">Examples</a><a href="#install">Install</a><a href="https://github.com/yoellevy/DeNest">GitHub</a></nav>
-</header>
-<main id="top">
-<section id="hero" class="wrap">
- <div class="pitch">
-  <h1>See the logic in your code.</h1>
-  <p>DeNest draws one flow of your code as a small map. Open it step by step, change it, and your coding agent changes the code.</p>
-  <div class="act"><a class="btn" href="#install">Install DeNest</a><a class="plain" href="#examples">Try a map</a></div>
- </div>
- <div class="film"><canvas id="stage" width="1920" height="1080" role="img" aria-label="A blueprint of a house. The camera moves from the outside to the floor plan, one room, the stove, and the parts of one burner."></canvas><button id="toggle">Pause</button></div>
- <ol id="chapters">
-  <li><button aria-pressed="true"><b>Your codebase</b><span>From outside, you see that it works.</span></button></li>
-  <li><button aria-pressed="false"><b>One flow</b><span>Take the roof off and see the steps.</span></button></li>
-  <li><button aria-pressed="false"><b>One step</b><span>Open a step to see what is inside.</span></button></li>
-  <li><button aria-pressed="false"><b>Its code</b><span>Every step points to its lines.</span></button></li>
-  <li><button aria-pressed="false"><b>Your change</b><span>Change a part; your agent edits the code.</span></button></li>
- </ol>
-</section>
-<section id="examples" class="wrap" aria-labelledby="examples-title">
- <h2 id="examples-title">Open a map</h2>
- <div id="tabs" role="group" aria-label="Example maps"></div>
- <div class="canvas">
-  <div class="bar"><button id="back" hidden>Back</button><h3 id="path"></h3></div>
-  <div class="sheet"><svg id="map" role="group"></svg></div>
-  <div class="detail">
-   <div class="about" aria-live="polite"><h4 id="name"></h4><p id="desc"></p><button id="open" hidden></button><p id="hint"></p></div>
-   <div class="source"><div id="where"></div><pre tabindex="0" aria-label="Code of the selected block"><code id="code"></code></pre></div>
+<main>
+<section id="story" aria-label="From the whole codebase to one change">
+ <div class="stage">
+  <header class="wrap">
+   <a class="brand" href="#story" aria-label="DeNest home"><svg id="wires" viewBox="126 120 770 590" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"></svg><span>De<b>Nest</b></span></a>
+   <nav><a href="#examples">Examples</a><a href="#install">Install</a><a class="btn primary" aria-label="View on GitHub" href="https://github.com/yoellevy/DeNest"><svg><use href="#git"/></svg><span>View on GitHub</span></a></nav>
+  </header>
+  <div class="intro" aria-live="polite">
+   <h1>See the logic in <em>your code.</em></h1>
+   <p>Explore your codebase like a floor plan. Trace a flow, edit a step, and let your coding agent make the change.</p>
+  </div>
+  <div class="drawing">
+   <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+   <canvas id="estate" role="img" aria-label="Front elevation of the DeNest estate"></canvas>
+  </div>
+  <div class="rail wrap">
+   <span class="prompt"><svg class="ic"><use href="#mouse"/></svg><span>Scroll to explore</span></span>
+   <div class="stops" role="group" aria-label="Explore the estate">
+    <button aria-pressed="true">Estate</button><button aria-pressed="false">Floor plan</button><button aria-pressed="false">Kitchen</button><button aria-pressed="false">Range</button>
+   </div>
+   <span class="count"><b>01</b> / 04</span>
   </div>
  </div>
- <p class="small">The steps, ifs, loops and data come from running DeNest on small sample programs. The layout is simplified for this page.</p>
 </section>
-<section id="facts" class="wrap">
- <div><h3>The map comes from the code</h3><p>Steps, ifs and loops are read from your files. The agent only gives them plain names, and cannot add or remove any.</p></div>
- <div><h3>It stays on your computer</h3><p>The map is a local page. No account, no DeNest server, no telemetry. Your agent still sends what it reads to its own provider.</p></div>
- <div><h3>It works with your language</h3><p>Full maps for Python, JavaScript, TypeScript and React. Skills and prompts too. Calls only for Go, Java, Rust and others.</p></div>
+<section id="examples" aria-labelledby="example-title">
+ <div class="wrap">
+  <div class="section-top"><h2 id="example-title">Explore a <em>flow.</em></h2>
+   <p>Choose an example, then select a step to see the code behind it.</p></div>
+  <div id="categories" role="group" aria-label="Example flows"></div>
+  <div class="workbench">
+   <div class="question"><h3 id="path"></h3><button id="back" hidden><svg class="ic" aria-hidden="true"><use href="#left"/></svg>Back</button></div>
+   <div class="diagram"><svg id="map" role="group"></svg></div>
+   <div class="inspector" aria-live="polite"><div class="note"><strong id="name"></strong><p id="desc"></p><button id="open" hidden></button></div><div class="source"><div class="filename" id="where"></div><pre tabindex="0" aria-label="Code of the selected step"><code id="snippet"></code></pre></div></div>
+  </div>
+ </div>
 </section>
 <section id="install" class="wrap" aria-labelledby="install-title">
- <div><h2 id="install-title">Install it</h2><p>Run these two lines in Claude Code, start a new session and ask: “Map how an order is placed.”</p>
- <p class="small">Needs <a href="https://claude.com/claude-code">Claude Code</a> and Node 20 or later, plus Python 3 for Python code. DeNest is <a href="https://github.com/yoellevy/DeNest">open source</a> under Apache 2.0. The npm package called “denest” is not ours.</p></div>
- <div class="term"><button id="copy" aria-live="polite">Copy</button><pre><code id="commands">/plugin marketplace add yoellevy/DeNest
-/plugin install denest@denest</code></pre></div>
+ <div><h2 id="install-title">Map your <em>first flow.</em></h2>
+ <p>Choose your agent, then ask it, “Map how checkout works.”</p>
+ <a class="docs" href="https://github.com/yoellevy/DeNest#install"><svg><use href="#git"/></svg>Installation guide</a></div>
+ <div><div class="terminal">
+ <div class="terminal-title"><div id="agents" role="group" aria-label="Your coding agent"></div><button id="copy"><svg class="ic"><use href="#copy-icon"/></svg><span aria-live="polite">Copy</span></button></div>
+ <pre><code id="commands">/plugin marketplace add yoellevy/DeNest
+/plugin install denest@denest</code></pre>
+ </div><small>Requires Node.js 20+. Python maps also need Python 3.</small></div>
 </section>
 </main>
-<footer class="wrap"><span>DeNest</span><a href="https://github.com/yoellevy/DeNest">GitHub</a></footer>
-<script type="application/json" id="maps">[{"id":"checkout","tab":"Backend","ask":"How is an order placed?","file":"shop/checkout.ts","size":[300,505],"nodes":{"cart":{"n":"Cart id","k":"input","d":"What the shop sends to start.","ref":"checkout.ts:4","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const payment = await chargeCard(total, token)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await sendReceipt(order)","  return { status: \"paid\", orderId: order.id }","}"]},"token":{"n":"Card token","k":"input","d":"Stands in for the card, so the number never reaches this code.","ref":"checkout.ts:4","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const payment = await chargeCard(total, token)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await sendReceipt(order)","  return { status: \"paid\", orderId: order.id }","}"]},"load":{"n":"Load the cart","d":"Finds the cart, and stops if it is gone.","ref":"checkout.ts:21","code":["async function loadCart(cartId: string) {","  const cart = await carts.find(cartId)","  if (!cart) throw new Error(\"Cart not found\")","  return cart","}"]},"reserve":{"n":"Reserve the items","d":"Holds each item in stock and lists the ones that are sold out.","ref":"checkout.ts:27","code":["async function reserveItems(cart) {","  const soldOut = []","  for (const item of cart.items) {","    const reserved = await stock.reserve(item.sku, item.quantity)","    if (!reserved) soldOut.push(item.sku)","  }","  return soldOut","}"]},"price":{"n":"Work out the price","d":"Adds up the items, takes off the coupon and adds tax.","inside":"price","ref":"checkout.ts:36","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"]},"charge":{"n":"Charge the card","d":"Asks the payment provider, and tries again if it timed out.","inside":"charge","ref":"checkout.ts:42","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"]},"release":{"n":"Release the items","d":"Puts the items back in stock.","when":"if the card was declined","ref":"checkout.ts:51","code":["async function releaseItems(cart) {","  for (const item of cart.items) {","    await stock.release(item.sku, item.quantity)","  }","}"]},"save":{"n":"Save the order","d":"Stores the items with the payment they belong to.","ref":"checkout.ts:57","code":["async function saveOrder(cart, payment) {","  return orders.insert({ items: cart.items, paymentId: payment.id })","}"]},"receipt":{"n":"Send the receipt","d":"Queues the receipt email.","ref":"checkout.ts:61","code":["async function sendReceipt(order) {","  await outbox.add(\"receipt\", { orderId: order.id })","}"]},"answer":{"n":"Answer to the shop","k":"result","d":"Paid, declined or sold out.","ref":"checkout.ts:18","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const payment = await chargeCard(total, token)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await sendReceipt(order)","  return { status: \"paid\", orderId: order.id }","}"],"mark":14}},"at":[{"cart":[85,150],"load":[285,150],"release":[490,50],"price":[490,150],"reserve":[490,250],"token":[700,50],"charge":[700,150],"save":[905,150],"receipt":[1090,150],"answer":[1090,250]},{"cart":[92,36],"load":[92,121],"reserve":[268,121],"price":[92,206],"token":[268,206],"charge":[92,291],"save":[92,376],"release":[268,376],"receipt":[92,466],"answer":[268,466]}],"edges":[["cart","load","","r>l","b>t"],["load","release","","r>l@388","r>l-10@176"],["load","price","cart","r>l","b>t"],["load","reserve","","r>l@388","r>l"],["load","save","","t>t@10","l>l@8"],["price","charge","total","r>l","b>t"],["token","charge","","b>t","b>r"],["charge","save","payment","r>l","b>t"],["save","receipt","order","r>l","b>t"],["save","answer","order id","b>l-12","r+12>l-8@186!"],["charge","answer","why declined","b>l","r+12>r+10@350!"],["reserve","answer","sold out","r+12>l+12","r>r-10@355!"]],"select":"charge","insides":{"price":{"size":[220,440],"nodes":{"cart":{"n":"Cart","k":"above","d":"Comes from “Load the cart”, one level up.","ref":"checkout.ts:36","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"]},"sum":{"n":"Add up the items","d":"Price times quantity, for every item.","ref":"checkout.ts:65","code":["function sumItems(items) {","  return items.reduce((sum, item) => sum + item.price * item.quantity, 0)","}"]},"coupon":{"n":"Apply the coupon","d":"Works out how much the coupon takes off.","ref":"checkout.ts:69","code":["function applyCoupon(coupon, subtotal: number) {","  return coupon ? subtotal * coupon.percent / 100 : 0","}"]},"tax":{"n":"Add tax","d":"Uses the rate of the buyer’s country.","ref":"checkout.ts:73","code":["function addTax(amount: number, country: string) {","  return amount * (country === \"IL\" ? 1.18 : 1.2)","}"]},"out":{"n":"Charge the card","k":"above","d":"Gets the total, one level up.","ref":"checkout.ts:39","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"],"mark":3}},"at":[{"cart":[100,110],"sum":[345,110],"coupon":[590,110],"tax":[835,110],"out":[1080,110]},{"cart":[180,36],"sum":[180,128],"coupon":[180,220],"tax":[180,312],"out":[180,404]}],"edges":[["cart","sum","items","r>l","b>t"],["sum","coupon","subtotal","r>l","b>t"],["coupon","tax","discount","r>l","b>t"],["tax","out","total","r>l","b>t"],["sum","tax","subtotal","t>t@45","r>r@300"],["cart","coupon","coupon","b>b-12@172","l>l@60"],["cart","tax","country","b-14>b@200","l-8>l@28"]],"select":"sum"},"charge":{"size":[230,450],"frames":[["loop","Up to 2 more tries, while it times out",[505,35,440,155],[48,206,264,152]]],"nodes":{"total":{"n":"Total, card token","k":"above","d":"Come from one level up.","ref":"checkout.ts:42","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"]},"first":{"n":"Ask the provider","d":"Sends the total and the card token.","ref":"checkout.ts:43","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":1},"wait":{"n":"Wait a moment","d":"Half a second, then a full second.","ref":"checkout.ts:45","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":3},"again":{"n":"Ask again","d":"The same payment, once more.","ref":"checkout.ts:46","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":4},"out":{"n":"Save the order","k":"above","d":"Gets the payment, one level up.","ref":"checkout.ts:48","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":6}},"at":[{"total":[100,115],"first":[345,115],"wait":[610,115],"again":[840,115],"out":[1080,115]},{"total":[180,36],"first":[180,128],"wait":[180,250],"again":[180,322],"out":[180,412]}],"edges":[["total","first","total","r>l","b>t"],["first","wait","timed out","r>l","b>t"],["wait","again","","r>l","b>t"],["again","out","payment","r>l","b>t"],["first","out","no timeout","b>b@212","r>r@338"]],"select":"again"}}},{"id":"search","tab":"Frontend","ask":"How do results reach the screen?","file":"search/search.ts","size":[290,560],"frames":[["together","At the same time",[385,48,200,194],[10,194,340,88]]],"nodes":{"text":{"n":"Typed text","k":"input","d":"Every letter starts a new search.","ref":"search.ts:3","code":["export async function runSearch(text: string, show: (view: object) => void) {","  const query = cleanText(text)","  if (query.length \u003c 2) return showEmpty(query, show)","","  const request = ++latest","  const [products, articles] = await Promise.all([","    findProducts(query),","    findArticles(query),","  ])","  if (request !== latest) return","","  const ranked = rankResults(products, articles, query)","  const marked = markMatches(ranked, query)","  showResults(marked, show)","}"]},"clean":{"n":"Clean the text","d":"Trims spaces and ignores capitals.","ref":"search.ts:19","code":["function cleanText(text: string) {","  return text.trim().toLowerCase()","}"]},"empty":{"n":"Show nothing yet","d":"Clears the list until there is enough to search for.","when":"if under 2 letters","ref":"search.ts:64","code":["function showEmpty(query: string, show) {","  show({ state: \"empty\", query })","}"]},"products":{"n":"Find products","d":"Asks the server for matching products.","ref":"search.ts:23","code":["async function findProducts(query: string) {","  return getJson(\"/api/products\", query)","}"]},"articles":{"n":"Find articles","d":"Asks the server for matching articles.","ref":"search.ts:27","code":["async function findArticles(query: string) {","  return getJson(\"/api/articles\", query)","}"]},"rank":{"n":"Rank the results","d":"Puts products and articles in one list, best first.","inside":"rank","when":"if still the latest text","ref":"search.ts:37","code":["function rankResults(products, articles, query: string) {","  const scored = scoreTitles([...products, ...articles], query)","  return keepBest(scored)","}"]},"mark":{"n":"Mark the match","d":"Notes where the typed text appears in each title.","ref":"search.ts:53","code":["function markMatches(ranked, query: string) {","  return ranked.map(item => {","    const at = item.title.toLowerCase().indexOf(query)","    return { ...item, match: at \u003c 0 ? null : [at, at + query.length] }","  })","}"]},"show":{"n":"Show the list","d":"Hands the finished list to the screen.","ref":"search.ts:60","code":["function showResults(results, show) {","  show({ state: \"ready\", results })","}"]}},"at":[{"text":[90,145],"clean":[285,145],"empty":[285,253],"products":[485,105],"articles":[485,200],"rank":[700,145],"mark":[895,145],"show":[1090,145]},{"text":[92,36],"clean":[92,121],"empty":[268,121],"products":[92,246],"articles":[268,246],"rank":[180,346],"mark":[180,436],"show":[180,521]}],"edges":[["text","clean","","r>l","b>t"],["clean","empty","","b+60>t+60","r>l"],["clean","products","query","r>l!","b>t!"],["clean","articles","","r>l","b>t@170"],["products","rank","products","r>l-8!","b>t-12"],["articles","rank","articles","r>l+8!","b>t+12"],["clean","mark","query","t>t@22","l>l@5!"],["rank","mark","ranked","r>l","b>t"],["mark","show","","r>l","b>t"]],"select":"rank","insides":{"rank":{"size":[190,350],"nodes":{"items":{"n":"Products, articles","k":"above","d":"Both lists, from one level up.","ref":"search.ts:37","code":["function rankResults(products, articles, query: string) {","  const scored = scoreTitles([...products, ...articles], query)","  return keepBest(scored)","}"]},"score":{"n":"Score each title","d":"Popularity, plus ten if the title starts with the typed text.","ref":"search.ts:42","code":["function scoreTitles(items, query: string) {","  return items.map(item => {","    const starts = item.title.toLowerCase().startsWith(query)","    return { ...item, score: item.popularity + (starts ? 10 : 0) }","  })","}"]},"best":{"n":"Keep the best","d":"Sorts by score and keeps eight.","ref":"search.ts:49","code":["function keepBest(scored) {","  return scored.sort((a, b) => b.score - a.score).slice(0, 8)","}"]},"out":{"n":"Mark the match","k":"above","d":"Gets the short list, one level up.","ref":"search.ts:39","code":["function rankResults(products, articles, query: string) {","  const scored = scoreTitles([...products, ...articles], query)","  return keepBest(scored)","}"],"mark":2}},"at":[{"items":[180,95],"score":[455,95],"best":[725,95],"out":[1000,95]},{"items":[180,36],"score":[180,126],"best":[180,216],"out":[180,306]}],"edges":[["items","score","titles","r>l","b>t"],["score","best","scored","r>l","b>t"],["best","out","top 8","r>l","b>t"]],"select":"score"}}},{"id":"training","tab":"ML pipeline","ask":"How is the model trained?","file":"train/train.py","size":[340,612],"frames":[["loop","For each epoch",[563,55,420,262],[12,250,340,246]],["loop","For each batch",[578,90,186,94],[20,284,162,94]]],"nodes":{"data":{"n":"Dataset","k":"input","d":"Images with their labels.","ref":"train.py:6","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"]},"model":{"n":"Model","k":"input","d":"The network before training.","ref":"train.py:6","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"]},"split":{"n":"Split the data","d":"Keeps one tenth aside for checking.","ref":"train.py:31","code":["def split_data(dataset):","    size = int(len(dataset) * 0.9)","    return random_split(dataset, [size, len(dataset) - size])"]},"batch":{"n":"Batch the rest","d":"Shuffles the training images into groups of 64.","ref":"train.py:8","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"],"mark":2},"held":{"n":"Batch held-out data","d":"Groups the images kept for checking.","ref":"train.py:9","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"],"mark":3},"learn":{"n":"Learn from a batch","d":"Predicts, measures the error and adjusts the weights.","inside":"learn","ref":"train.py:36","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"]},"check":{"n":"Check on new images","d":"Measures the error on images the model has not trained on.","inside":"check","ref":"train.py:53","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"]},"save":{"n":"Save the best","d":"Writes the weights to best.pt.","when":"if the error went down","ref":"train.py:61","code":["def save_checkpoint(model, epoch, loss):","    torch.save({\"model\": model.state_dict(), \"epoch\": epoch, \"loss\": loss}, \"best.pt\")"]},"load":{"n":"Load the best","d":"Goes back to the best weights saved.","ref":"train.py:65","code":["def load_checkpoint(model):","    model.load_state_dict(torch.load(\"best.pt\")[\"model\"])","    return model"]},"out":{"n":"Trained model","k":"result","d":"The best version, not the last one.","ref":"train.py:28","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"],"mark":22}},"at":[{"data":[86,200],"split":[272,200],"batch":[462,140],"held":[462,262],"model":[462,28],"learn":[671,140],"check":[671,262],"save":[887,262],"load":[1090,140],"out":[1090,262]},{"model":[99,36],"data":[268,36],"split":[268,118],"batch":[99,200],"held":[268,200],"learn":[99,334],"check":[99,450],"save":[268,450],"load":[99,560],"out":[268,560]}],"edges":[["data","split","","r>l","b>t"],["split","batch","","r>l@367","l>t"],["split","held","","r>l@367","b>t"],["batch","learn","images","r>l","b>t!"],["held","check","held out","r>l","l>r-13@188!"],["model","learn","model","r>t","l>l@5!"],["model","load","model","r>t","l>l@5!"],["check","save","error","r>l","r>l!"],["load","out","","b>t","r>l"]],"select":"learn","insides":{"learn":{"size":[200,440],"note":"DeNest lists optimizer.step and gradient clipping as not drawn.","nodes":{"images":{"n":"Images, labels","k":"above","d":"One batch, from one level up.","ref":"train.py:36","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"]},"flip":{"n":"Flip some images","d":"Mirrors about half of them, so the model sees more variety.","ref":"train.py:46","code":["def augment(images):","    flip = torch.rand(len(images)) \u003c 0.5","    images[flip] = images[flip].flip(-1)","    return images"]},"guess":{"n":"Predict","d":"Runs the model on the batch.","ref":"train.py:38","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"],"mark":2},"error":{"n":"Measure the error","d":"Compares the predictions with the labels.","ref":"train.py:39","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"],"mark":3},"back":{"n":"Trace the error back","d":"Finds how each weight should change.","ref":"train.py:41","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"],"mark":5}},"at":[{"images":[100,90],"flip":[345,90],"guess":[590,90],"error":[835,90],"back":[1080,90]},{"images":[180,36],"flip":[180,128],"guess":[180,220],"error":[180,312],"back":[180,404]}],"edges":[["images","flip","images","r>l","b>t"],["flip","guess","","r>l","b>t"],["guess","error","predictions","r>l","b>t"],["error","back","error","r>l","b>t"],["images","error","labels","b>b@165","l>l@40"]],"select":"error"},"check":{"size":[200,370],"frames":[["loop","For each batch",[330,35,510,130],[60,92,240,180]]],"nodes":{"images":{"n":"Held-out images","k":"above","d":"From one level up.","ref":"train.py:53","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"]},"guess":{"n":"Predict","d":"Runs the model without learning.","ref":"train.py:57","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"],"mark":4},"error":{"n":"Add up the error","d":"Compares with the labels and adds to the total.","ref":"train.py:57","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"],"mark":4},"out":{"n":"Save the best","k":"above","d":"Gets the average error, one level up.","ref":"train.py:58","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"],"mark":5}},"at":[{"images":[150,105],"guess":[440,105],"error":[725,105],"out":[1020,105]},{"images":[180,36],"guess":[180,142],"error":[180,226],"out":[180,330]}],"edges":[["images","guess","images","r>l","b>t!"],["guess","error","predictions","r>l","b>t"],["error","out","average","r>l","b>t"]],"select":"error"}}},{"id":"agent","tab":"AI agent","ask":"What does the agent do on each turn?","file":"agent/agent.py","size":[400,640],"frames":[["loop","For each turn, up to 12",[195,28,965,352],[4,76,352,556]],["loop","For each tool call",[425,62,490,288],[14,238,332,296]],["branch","Allowed?",[655,92,240,242],[24,340,312,186]],["path","Yes",[672,120,206,92],[32,370,296,70]],["path","No",[672,228,206,92],[32,448,296,70]]],"nodes":{"task":{"n":"Task","k":"input","d":"What the person asked for.","ref":"agent.py:5","code":["def run_agent(task, max_turns=12):","    messages = [{\"role\": \"user\", \"content\": task}]","    for turn in range(max_turns):","        reply = ask_model(messages, TOOLS)","        messages.append(reply)","        if not reply[\"tool_calls\"]:","            return reply[\"content\"]","        for call in reply[\"tool_calls\"]:","            if is_allowed(call):","                result = run_tool(call)","            else:","                result = refuse(call)","            messages.append(result)","        messages = trim_history(messages)","    return \"Stopped: too many turns\""]},"ask":{"n":"Ask the model","d":"Sends the conversation and the list of tools.","ref":"agent.py:8","code":["def run_agent(task, max_turns=12):","    messages = [{\"role\": \"user\", \"content\": task}]","    for turn in range(max_turns):","        reply = ask_model(messages, TOOLS)","        messages.append(reply)","        if not reply[\"tool_calls\"]:","            return reply[\"content\"]","        for call in reply[\"tool_calls\"]:","            if is_allowed(call):","                result = run_tool(call)","            else:","                result = refuse(call)","            messages.append(result)","        messages = trim_history(messages)","    return \"Stopped: too many turns\""],"mark":3},"answer":{"n":"Answer","k":"result","d":"No tools needed, so the work is done.","ref":"agent.py:11","code":["def run_agent(task, max_turns=12):","    messages = [{\"role\": \"user\", \"content\": task}]","    for turn in range(max_turns):","        reply = ask_model(messages, TOOLS)","        messages.append(reply)","        if not reply[\"tool_calls\"]:","            return reply[\"content\"]","        for call in reply[\"tool_calls\"]:","            if is_allowed(call):","                result = run_tool(call)","            else:","                result = refuse(call)","            messages.append(result)","        messages = trim_history(messages)","    return \"Stopped: too many turns\""],"mark":6},"check":{"n":"Check permission","d":"Only known, safe tools may run.","ref":"agent.py:22","code":["def is_allowed(call):","    return call[\"name\"] in TOOLS and not TOOLS[call[\"name\"]].dangerous"]},"run":{"n":"Run the tool","d":"Returns the output, or the error if it fails.","ref":"agent.py:26","code":["def run_tool(call):","    tool = TOOLS[call[\"name\"]]","    try:","        output = tool.run(**call[\"arguments\"])","    except Exception as error:","        output = f\"Error: {error}\"","    return {\"role\": \"tool\", \"id\": call[\"id\"], \"content\": str(output)[:4000]}"]},"refuse":{"n":"Refuse","d":"Tells the model this is not allowed.","ref":"agent.py:35","code":["def refuse(call):","    return {\"role\": \"tool\", \"id\": call[\"id\"], \"content\": \"Not allowed\"}"]},"trim":{"n":"Trim the history","d":"Keeps the task and the last 40 messages.","ref":"agent.py:39","code":["def trim_history(messages, limit=40):","    if len(messages) \u003c= limit:","        return messages","    return messages[:1] + messages[-limit:]"]}},"at":[{"task":[85,206],"ask":[300,206],"answer":[300,90],"check":[535,206],"run":[775,172],"refuse":[775,280],"trim":[1050,206]},{"task":[92,36],"ask":[92,132],"answer":[268,132],"check":[180,286],"run":[180,409],"refuse":[180,487],"trim":[180,588]}],"edges":[["task","ask","","r>l","b>t"],["ask","answer","answer","t>b","r>l!"],["ask","check","tool call","r>l","b>t"],["ask","run","","r>l-8@405","b>l@24!"],["ask","refuse","","r>l@405","b>l@24!"],["run","trim","result","r>l@935!","r>r-8@342!"],["refuse","trim","messages","r>l@935!","r>r+8@342!"],["trim","ask","messages","b>b@366","l>l@9!"]],"select":"run","insides":{}},{"id":"compare","tab":"Compare branches","ask":"What does the “pay on shipping” branch change?","file":"shop-feature/checkout.ts","base":"shop/checkout.ts","size":[350,640],"nodes":{"load":{"n":"Load the cart","d":"The same on both branches.","ref":"pay-on-shipping: checkout.ts:22","code":["async function loadCart(cartId: string) {","  const cart = await carts.find(cartId)","  if (!cart) throw new Error(\"Cart not found\")","  return cart","}"]},"reserve":{"n":"Reserve the items","d":"The same on both branches.","ref":"pay-on-shipping: checkout.ts:28","code":["async function reserveItems(cart) {","  const soldOut = []","  for (const item of cart.items) {","    const reserved = await stock.reserve(item.sku, item.quantity)","    if (!reserved) soldOut.push(item.sku)","  }","  return soldOut","}"]},"price":{"n":"Work out the price","d":"The same on both branches.","ref":"pay-on-shipping: checkout.ts:37","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"]},"fraud":{"n":"Check for fraud","d":"New on the branch. A big first order counts as risky.","diff":"added","ref":"pay-on-shipping: checkout.ts:43","code":["async function checkFraud(cart, token: string) {","  const history = await orders.findByCard(token)","  return cart.items.length > 20 && history.length === 0 ? \"high\" : \"low\"","}"]},"charge":{"n":"Charge the card","d":"Only on main: takes the money at once.","diff":"deleted","ref":"main: checkout.ts:42","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"]},"hold":{"n":"Hold the amount","d":"New on the branch. Reserves the money without taking it.","diff":"added","ref":"pay-on-shipping: checkout.ts:48","code":["async function authorizeCard(total: number, token: string, risk: string) {","  return gateway.authorize(total, token, { verify: risk === \"high\" })","}"]},"release":{"n":"Release the items","d":"The same on both branches.","when":"if the card was declined","ref":"pay-on-shipping: checkout.ts:52","code":["async function releaseItems(cart) {","  for (const item of cart.items) {","    await stock.release(item.sku, item.quantity)","  }","}"]},"save":{"n":"Save the order","d":"Changed: the order now starts as not paid.","diff":"modified","ref":"pay-on-shipping: checkout.ts:58","code":["  async function saveOrder(cart, payment) {","-   return orders.insert({ items: cart.items, paymentId: payment.id })","+   return orders.insert({ items: cart.items, paymentId: payment.id, paid: false })","  }"]},"receipt":{"n":"Send the receipt","d":"Only on main.","diff":"deleted","ref":"main: checkout.ts:61","code":["async function sendReceipt(order) {","  await outbox.add(\"receipt\", { orderId: order.id })","}"]},"later":{"n":"Charge on shipping","d":"New on the branch. Queues the charge for when the order ships.","diff":"added","ref":"pay-on-shipping: checkout.ts:62","code":["async function scheduleCapture(order, payment) {","  await outbox.add(\"capture-on-shipping\", { orderId: order.id, paymentId: payment.id })","}"]},"answer":{"n":"Answer to the shop","k":"result","d":"Says paid, declined or sold out on both branches.","ref":"pay-on-shipping: checkout.ts:19","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const risk = await checkFraud(cart, token)","  const payment = await authorizeCard(total, token, risk)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await scheduleCapture(order, payment)","  return { status: \"paid\", orderId: order.id }","}"],"mark":15}},"at":[{"load":[90,170],"release":[320,50],"price":[320,130],"fraud":[320,215],"reserve":[320,305],"charge":[590,80],"hold":[590,200],"save":[845,140],"receipt":[1085,80],"later":[1085,200],"answer":[1085,305]},{"load":[92,36],"release":[268,36],"reserve":[268,121],"price":[92,121],"fraud":[268,206],"charge":[92,301],"hold":[268,301],"save":[180,396],"receipt":[92,491],"later":[268,491],"answer":[180,591]}],"edges":[["load","release","","r>l@205","r>l@180"],["load","price","cart","r>l@205!","b>t"],["load","fraud","","r>l@205","r>l@180","added"],["load","reserve","","r>l@205","r>l@180"],["price","charge","total","r>l@450!","b>t","deleted"],["price","hold","total","r>l-9@465!","b>t-10@262!","added"],["fraud","hold","risk","r>l+9","b>t+10","added"],["charge","save","payment","r>l@715!","b>t-14","deleted"],["hold","save","hold","r>l@715!","b>t+14","added"],["save","receipt","order","r>l@965!","b>t-0","deleted"],["save","later","order","r>l@965!","b>t","added"],["reserve","answer","sold out","r>l","r>r@356!"],["save","answer","order id","b>l-12!","b>t!"]],"select":"save","insides":{}}]</script>
+<footer class="wrap"><a href="#story">DeNest</a><div><a href="#examples">Examples</a><a href="https://github.com/yoellevy/DeNest">GitHub</a></div></footer>
+<script type="application/json" id="maps">[{"id":"checkout","tab":"Backend","ask":"How is an order placed?","file":"shop/checkout.ts","size":[300,505],"nodes":{"cart":{"i":"data","n":"Cart id","k":"input","d":"What the shop sends to start.","ref":"checkout.ts:4","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const payment = await chargeCard(total, token)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await sendReceipt(order)","  return { status: \"paid\", orderId: order.id }","}"]},"token":{"i":"code","n":"Card token","k":"input","d":"Stands in for the card, so the number never reaches this code.","ref":"checkout.ts:4","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const payment = await chargeCard(total, token)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await sendReceipt(order)","  return { status: \"paid\", orderId: order.id }","}"]},"load":{"i":"data","n":"Load the cart","d":"Finds the cart, and stops if it is gone.","ref":"checkout.ts:21","code":["async function loadCart(cartId: string) {","  const cart = await carts.find(cartId)","  if (!cart) throw new Error(\"Cart not found\")","  return cart","}"]},"reserve":{"i":"repeat","n":"Reserve the items","d":"Holds each item in stock and lists the ones that are sold out.","ref":"checkout.ts:27","code":["async function reserveItems(cart) {","  const soldOut = []","  for (const item of cart.items) {","    const reserved = await stock.reserve(item.sku, item.quantity)","    if (!reserved) soldOut.push(item.sku)","  }","  return soldOut","}"]},"price":{"i":"code","n":"Price the cart","d":"Adds up the items, takes off the coupon and adds tax.","inside":"price","ref":"checkout.ts:36","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"]},"charge":{"i":"code","n":"Charge the card","d":"Asks the payment provider, and tries again if it timed out.","inside":"charge","ref":"checkout.ts:42","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"]},"release":{"i":"repeat","n":"Release the items","d":"Puts the items back in stock.","when":"if the card was declined","ref":"checkout.ts:51","code":["async function releaseItems(cart) {","  for (const item of cart.items) {","    await stock.release(item.sku, item.quantity)","  }","}"]},"save":{"i":"data","n":"Save the order","d":"Stores the items with the payment they belong to.","ref":"checkout.ts:57","code":["async function saveOrder(cart, payment) {","  return orders.insert({ items: cart.items, paymentId: payment.id })","}"]},"receipt":{"i":"check","n":"Send the receipt","d":"Queues the receipt email.","ref":"checkout.ts:61","code":["async function sendReceipt(order) {","  await outbox.add(\"receipt\", { orderId: order.id })","}"]},"answer":{"i":"screen","n":"Answer","k":"result","d":"Paid, declined or sold out.","ref":"checkout.ts:18","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const payment = await chargeCard(total, token)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await sendReceipt(order)","  return { status: \"paid\", orderId: order.id }","}"],"mark":14}},"at":[{"cart":[85,150],"load":[285,150],"release":[490,50],"price":[490,150],"reserve":[490,250],"token":[700,50],"charge":[700,150],"save":[905,150],"receipt":[1090,150],"answer":[1090,250]},{"cart":[92,36],"load":[92,121],"reserve":[268,121],"price":[92,206],"token":[268,206],"charge":[92,291],"save":[92,376],"release":[268,376],"receipt":[92,466],"answer":[268,466]}],"edges":[["cart","load","","r>l","b>t"],["load","release","","r>l@388","r>l-10@176"],["load","price","cart","r>l","b>t"],["load","reserve","","r>l@388","r>l"],["load","save","","t>t@10","l>l@8"],["price","charge","total","r>l","b>t"],["token","charge","","b>t","b>r"],["charge","save","payment","r>l","b>t"],["save","receipt","order","r>l","b>t"],["save","answer","order id","b>l-12","r+12>l-8@186!"],["charge","answer","why declined","b>l","r+12>r+10@350!"],["reserve","answer","sold out","r+12>l+12","r>r-10@355!"]],"select":"charge","insides":{"price":{"size":[220,440],"nodes":{"cart":{"i":"data","n":"Cart","k":"above","d":"Comes from “Load the cart”, one level up.","ref":"checkout.ts:36","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"]},"sum":{"i":"repeat","n":"Add up the items","d":"Price times quantity, for every item.","ref":"checkout.ts:65","code":["function sumItems(items) {","  return items.reduce((sum, item) => sum + item.price * item.quantity, 0)","}"]},"coupon":{"i":"code","n":"Apply the coupon","d":"Works out how much the coupon takes off.","ref":"checkout.ts:69","code":["function applyCoupon(coupon, subtotal: number) {","  return coupon ? subtotal * coupon.percent / 100 : 0","}"]},"tax":{"i":"code","n":"Add tax","d":"Uses the rate of the buyer’s country.","ref":"checkout.ts:73","code":["function addTax(amount: number, country: string) {","  return amount * (country === \"IL\" ? 1.18 : 1.2)","}"]},"out":{"i":"check","n":"Charge the card","k":"above","d":"Gets the total, one level up.","ref":"checkout.ts:39","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"],"mark":3}},"at":[{"cart":[100,110],"sum":[345,110],"coupon":[590,110],"tax":[835,110],"out":[1080,110]},{"cart":[180,36],"sum":[180,128],"coupon":[180,220],"tax":[180,312],"out":[180,404]}],"edges":[["cart","sum","items","r>l","b>t"],["sum","coupon","subtotal","r>l","b>t"],["coupon","tax","discount","r>l","b>t"],["tax","out","total","r>l","b>t"],["sum","tax","subtotal","t>t@45","r>r@300"],["cart","coupon","coupon","b>b-12@172","l>l@60"],["cart","tax","country","b-14>b@200","l-8>l@28"]],"select":"sum"},"charge":{"size":[230,450],"frames":[["loop","Up to 2 more tries, while it times out",[505,35,440,155],[48,206,264,152]]],"nodes":{"total":{"i":"data","n":"Total, card token","k":"above","d":"Come from one level up.","ref":"checkout.ts:42","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"]},"first":{"i":"screen","n":"Ask the provider","d":"Sends the total and the card token.","ref":"checkout.ts:43","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":1},"wait":{"i":"clock","n":"Wait a moment","d":"Half a second, then a full second.","ref":"checkout.ts:45","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":3},"again":{"i":"repeat","n":"Ask again","d":"The same payment, once more.","ref":"checkout.ts:46","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":4},"out":{"i":"check","n":"Save the order","k":"above","d":"Gets the payment, one level up.","ref":"checkout.ts:48","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"],"mark":6}},"at":[{"total":[100,115],"first":[345,115],"wait":[610,115],"again":[840,115],"out":[1080,115]},{"total":[180,36],"first":[180,128],"wait":[180,250],"again":[180,322],"out":[180,412]}],"edges":[["total","first","total","r>l","b>t"],["first","wait","timed out","r>l","b>t"],["wait","again","","r>l","b>t"],["again","out","payment","r>l","b>t"],["first","out","no timeout","b>b@212","r>r@338"]],"select":"again"}}},{"id":"search","tab":"Frontend","ask":"How do results reach the screen?","file":"search/search.ts","size":[290,560],"frames":[["together","At the same time",[385,48,200,194],[10,194,340,88]]],"nodes":{"text":{"i":"screen","n":"Typed text","k":"input","d":"Every letter starts a new search.","ref":"search.ts:3","code":["export async function runSearch(text: string, show: (view: object) => void) {","  const query = cleanText(text)","  if (query.length \u003c 2) return showEmpty(query, show)","","  const request = ++latest","  const [products, articles] = await Promise.all([","    findProducts(query),","    findArticles(query),","  ])","  if (request !== latest) return","","  const ranked = rankResults(products, articles, query)","  const marked = markMatches(ranked, query)","  showResults(marked, show)","}"]},"clean":{"i":"code","n":"Clean the text","d":"Trims spaces and ignores capitals.","ref":"search.ts:19","code":["function cleanText(text: string) {","  return text.trim().toLowerCase()","}"]},"empty":{"i":"screen","n":"Show nothing yet","d":"Clears the list until there is enough to search for.","when":"if under 2 letters","ref":"search.ts:64","code":["function showEmpty(query: string, show) {","  show({ state: \"empty\", query })","}"]},"products":{"i":"data","n":"Find products","d":"Asks the server for matching products.","ref":"search.ts:23","code":["async function findProducts(query: string) {","  return getJson(\"/api/products\", query)","}"]},"articles":{"i":"data","n":"Find articles","d":"Asks the server for matching articles.","ref":"search.ts:27","code":["async function findArticles(query: string) {","  return getJson(\"/api/articles\", query)","}"]},"rank":{"i":"code","n":"Rank the results","d":"Puts products and articles in one list, best first.","inside":"rank","when":"if still the latest text","ref":"search.ts:37","code":["function rankResults(products, articles, query: string) {","  const scored = scoreTitles([...products, ...articles], query)","  return keepBest(scored)","}"]},"mark":{"i":"code","n":"Mark the match","d":"Notes where the typed text appears in each title.","ref":"search.ts:53","code":["function markMatches(ranked, query: string) {","  return ranked.map(item => {","    const at = item.title.toLowerCase().indexOf(query)","    return { ...item, match: at \u003c 0 ? null : [at, at + query.length] }","  })","}"]},"show":{"i":"screen","n":"Show the list","d":"Hands the finished list to the screen.","ref":"search.ts:60","code":["function showResults(results, show) {","  show({ state: \"ready\", results })","}"]}},"at":[{"text":[90,145],"clean":[285,145],"empty":[285,253],"products":[485,105],"articles":[485,200],"rank":[700,145],"mark":[895,145],"show":[1090,145]},{"text":[92,36],"clean":[92,121],"empty":[268,121],"products":[92,246],"articles":[268,246],"rank":[180,346],"mark":[180,436],"show":[180,521]}],"edges":[["text","clean","","r>l","b>t"],["clean","empty","","b+60>t+60","r>l"],["clean","products","query","r>l!","b>t!"],["clean","articles","","r>l","b>t@170"],["products","rank","products","r>l-8!","b>t-12"],["articles","rank","articles","r>l+8!","b>t+12"],["clean","mark","query","t>t@22","l>l@5!"],["rank","mark","ranked","r>l","b>t"],["mark","show","","r>l","b>t"]],"select":"rank","insides":{"rank":{"size":[190,350],"nodes":{"items":{"i":"data","n":"Products, articles","k":"above","d":"Both lists, from one level up.","ref":"search.ts:37","code":["function rankResults(products, articles, query: string) {","  const scored = scoreTitles([...products, ...articles], query)","  return keepBest(scored)","}"]},"score":{"i":"code","n":"Score each title","d":"Popularity, plus ten if the title starts with the typed text.","ref":"search.ts:42","code":["function scoreTitles(items, query: string) {","  return items.map(item => {","    const starts = item.title.toLowerCase().startsWith(query)","    return { ...item, score: item.popularity + (starts ? 10 : 0) }","  })","}"]},"best":{"i":"check","n":"Keep the best","d":"Sorts by score and keeps eight.","ref":"search.ts:49","code":["function keepBest(scored) {","  return scored.sort((a, b) => b.score - a.score).slice(0, 8)","}"]},"out":{"i":"check","n":"Mark the match","k":"above","d":"Gets the short list, one level up.","ref":"search.ts:39","code":["function rankResults(products, articles, query: string) {","  const scored = scoreTitles([...products, ...articles], query)","  return keepBest(scored)","}"],"mark":2}},"at":[{"items":[180,95],"score":[455,95],"best":[725,95],"out":[1000,95]},{"items":[180,36],"score":[180,126],"best":[180,216],"out":[180,306]}],"edges":[["items","score","titles","r>l","b>t"],["score","best","scored","r>l","b>t"],["best","out","top 8","r>l","b>t"]],"select":"score"}}},{"id":"training","tab":"ML pipeline","ask":"How is the model trained?","file":"train/train.py","size":[340,612],"frames":[["loop","For each epoch",[563,55,420,262],[12,250,340,246]],["loop","For each batch",[578,90,186,94],[20,284,162,94]]],"nodes":{"data":{"i":"data","n":"Dataset","k":"input","d":"Images with their labels.","ref":"train.py:6","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"]},"model":{"i":"model","n":"Model","k":"input","d":"The network before training.","ref":"train.py:6","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"]},"split":{"i":"split","n":"Split the data","d":"Keeps one tenth aside for checking.","ref":"train.py:31","code":["def split_data(dataset):","    size = int(len(dataset) * 0.9)","    return random_split(dataset, [size, len(dataset) - size])"]},"batch":{"i":"repeat","n":"Batch the rest","d":"Shuffles the training images into groups of 64.","ref":"train.py:8","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"],"mark":2},"held":{"i":"repeat","n":"Batch held-out","d":"Groups the images kept for checking.","ref":"train.py:9","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"],"mark":3},"learn":{"i":"model","n":"Learn a batch","d":"Predicts, measures the error and adjusts the weights.","inside":"learn","ref":"train.py:36","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"]},"check":{"i":"decision","n":"Check the model","d":"Measures the error on images the model has not trained on.","inside":"check","ref":"train.py:53","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"]},"save":{"i":"data","n":"Save the best","d":"Writes the weights to best.pt.","when":"if the error went down","ref":"train.py:61","code":["def save_checkpoint(model, epoch, loss):","    torch.save({\"model\": model.state_dict(), \"epoch\": epoch, \"loss\": loss}, \"best.pt\")"]},"load":{"i":"data","n":"Load the best","d":"Goes back to the best weights saved.","ref":"train.py:65","code":["def load_checkpoint(model):","    model.load_state_dict(torch.load(\"best.pt\")[\"model\"])","    return model"]},"out":{"i":"check","n":"Trained model","k":"result","d":"The best version, not the last one.","ref":"train.py:28","code":["def train(dataset, model, epochs=20, patience=3):","    train_set, valid_set = split_data(dataset)","    train_loader = DataLoader(train_set, batch_size=64, shuffle=True)","    valid_loader = DataLoader(valid_set, batch_size=64)","    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4)","    best_loss = float(\"inf\")","    stale = 0","","    for epoch in range(epochs):","        for images, labels in train_loader:","            train_step(model, optimizer, images, labels)","","        loss = validate(model, valid_loader)","        if loss \u003c best_loss:","            best_loss = loss","            stale = 0","            save_checkpoint(model, epoch, loss)","        else:","            stale += 1","            if stale == patience:","                break","","    return load_checkpoint(model)"],"mark":22}},"at":[{"data":[86,200],"split":[272,200],"batch":[462,140],"held":[462,262],"model":[462,28],"learn":[671,140],"check":[671,262],"save":[887,262],"load":[1090,140],"out":[1090,262]},{"model":[99,36],"data":[268,36],"split":[268,118],"batch":[99,200],"held":[268,200],"learn":[99,334],"check":[99,450],"save":[268,450],"load":[99,560],"out":[268,560]}],"edges":[["data","split","","r>l","b>t"],["split","batch","","r>l@367","l>t"],["split","held","","r>l@367","b>t"],["batch","learn","images","r>l","b>t!"],["held","check","held out","r>l","l>r-13@188!"],["model","learn","model","r>t","l>l@5!"],["model","load","model","r>t","l>l@5!"],["check","save","error","r>l","r>l!"],["load","out","","b>t","r>l"]],"select":"learn","insides":{"learn":{"size":[200,440],"note":"DeNest lists optimizer.step and gradient clipping as not drawn.","nodes":{"images":{"i":"data","n":"Images, labels","k":"above","d":"One batch, from one level up.","ref":"train.py:36","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"]},"flip":{"i":"repeat","n":"Flip some images","d":"Mirrors about half of them, so the model sees more variety.","ref":"train.py:46","code":["def augment(images):","    flip = torch.rand(len(images)) \u003c 0.5","    images[flip] = images[flip].flip(-1)","    return images"]},"guess":{"i":"model","n":"Predict","d":"Runs the model on the batch.","ref":"train.py:38","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"],"mark":2},"error":{"i":"code","n":"Measure the error","d":"Compares the predictions with the labels.","ref":"train.py:39","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"],"mark":3},"back":{"i":"repeat","n":"Trace it back","d":"Finds how each weight should change.","ref":"train.py:41","code":["def train_step(model, optimizer, images, labels):","    model.train()","    logits = model(augment(images))","    loss = nn.functional.cross_entropy(logits, labels)","    optimizer.zero_grad()","    loss.backward()","    nn.utils.clip_grad_norm_(model.parameters(), 1.0)","    optimizer.step()"],"mark":5}},"at":[{"images":[100,90],"flip":[345,90],"guess":[590,90],"error":[835,90],"back":[1080,90]},{"images":[180,36],"flip":[180,128],"guess":[180,220],"error":[180,312],"back":[180,404]}],"edges":[["images","flip","images","r>l","b>t"],["flip","guess","","r>l","b>t"],["guess","error","predictions","r>l","b>t"],["error","back","error","r>l","b>t"],["images","error","labels","b>b@165","l>l@40"]],"select":"error"},"check":{"size":[200,370],"frames":[["loop","For each batch",[330,35,510,130],[60,92,240,180]]],"nodes":{"images":{"i":"data","n":"Held-out images","k":"above","d":"From one level up.","ref":"train.py:53","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"]},"guess":{"i":"model","n":"Predict","d":"Runs the model without learning.","ref":"train.py:57","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"],"mark":4},"error":{"i":"code","n":"Add up the error","d":"Compares with the labels and adds to the total.","ref":"train.py:57","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"],"mark":4},"out":{"i":"check","n":"Save the best","k":"above","d":"Gets the average error, one level up.","ref":"train.py:58","code":["def validate(model, loader):","    model.eval()","    total = 0.0","    for images, labels in loader:","        total += nn.functional.cross_entropy(model(images), labels).item()","    return total / len(loader)"],"mark":5}},"at":[{"images":[150,105],"guess":[440,105],"error":[725,105],"out":[1020,105]},{"images":[180,36],"guess":[180,142],"error":[180,226],"out":[180,330]}],"edges":[["images","guess","images","r>l","b>t!"],["guess","error","predictions","r>l","b>t"],["error","out","average","r>l","b>t"]],"select":"error"}}},{"id":"agent","tab":"AI agent","ask":"What does the agent do on each turn?","file":"agent/agent.py","size":[400,640],"frames":[["loop","For each turn, up to 12",[195,28,965,352],[4,76,352,556]],["loop","For each tool call",[425,62,490,288],[14,238,332,296]],["branch","Allowed?",[655,92,240,242],[24,340,312,186]],["path","Yes",[672,120,206,92],[32,370,296,70]],["path","No",[672,228,206,92],[32,448,296,70]]],"nodes":{"task":{"i":"screen","n":"Task","k":"input","d":"What the person asked for.","ref":"agent.py:5","code":["def run_agent(task, max_turns=12):","    messages = [{\"role\": \"user\", \"content\": task}]","    for turn in range(max_turns):","        reply = ask_model(messages, TOOLS)","        messages.append(reply)","        if not reply[\"tool_calls\"]:","            return reply[\"content\"]","        for call in reply[\"tool_calls\"]:","            if is_allowed(call):","                result = run_tool(call)","            else:","                result = refuse(call)","            messages.append(result)","        messages = trim_history(messages)","    return \"Stopped: too many turns\""]},"ask":{"i":"model","n":"Ask the model","d":"Sends the conversation and the list of tools.","ref":"agent.py:8","code":["def run_agent(task, max_turns=12):","    messages = [{\"role\": \"user\", \"content\": task}]","    for turn in range(max_turns):","        reply = ask_model(messages, TOOLS)","        messages.append(reply)","        if not reply[\"tool_calls\"]:","            return reply[\"content\"]","        for call in reply[\"tool_calls\"]:","            if is_allowed(call):","                result = run_tool(call)","            else:","                result = refuse(call)","            messages.append(result)","        messages = trim_history(messages)","    return \"Stopped: too many turns\""],"mark":3},"answer":{"i":"screen","n":"Answer","k":"result","d":"No tools needed, so the work is done.","ref":"agent.py:11","code":["def run_agent(task, max_turns=12):","    messages = [{\"role\": \"user\", \"content\": task}]","    for turn in range(max_turns):","        reply = ask_model(messages, TOOLS)","        messages.append(reply)","        if not reply[\"tool_calls\"]:","            return reply[\"content\"]","        for call in reply[\"tool_calls\"]:","            if is_allowed(call):","                result = run_tool(call)","            else:","                result = refuse(call)","            messages.append(result)","        messages = trim_history(messages)","    return \"Stopped: too many turns\""],"mark":6},"check":{"i":"decision","n":"Check permission","d":"Only known, safe tools may run.","ref":"agent.py:22","code":["def is_allowed(call):","    return call[\"name\"] in TOOLS and not TOOLS[call[\"name\"]].dangerous"]},"run":{"i":"code","n":"Run the tool","d":"Returns the output, or the error if it fails.","ref":"agent.py:26","code":["def run_tool(call):","    tool = TOOLS[call[\"name\"]]","    try:","        output = tool.run(**call[\"arguments\"])","    except Exception as error:","        output = f\"Error: {error}\"","    return {\"role\": \"tool\", \"id\": call[\"id\"], \"content\": str(output)[:4000]}"]},"refuse":{"i":"decision","n":"Refuse","d":"Tells the model this is not allowed.","ref":"agent.py:35","code":["def refuse(call):","    return {\"role\": \"tool\", \"id\": call[\"id\"], \"content\": \"Not allowed\"}"]},"trim":{"i":"code","n":"Trim the history","d":"Keeps the task and the last 40 messages.","ref":"agent.py:39","code":["def trim_history(messages, limit=40):","    if len(messages) \u003c= limit:","        return messages","    return messages[:1] + messages[-limit:]"]}},"at":[{"task":[85,206],"ask":[300,206],"answer":[300,90],"check":[535,206],"run":[775,172],"refuse":[775,280],"trim":[1050,206]},{"task":[92,36],"ask":[92,132],"answer":[268,132],"check":[180,286],"run":[180,409],"refuse":[180,487],"trim":[180,588]}],"edges":[["task","ask","","r>l","b>t"],["ask","answer","answer","t>b","r>l!"],["ask","check","tool call","r>l","b>t"],["ask","run","","r>l-8@405","b>l@24!"],["ask","refuse","","r>l@405","b>l@24!"],["run","trim","result","r>l@935!","r>r-8@342!"],["refuse","trim","messages","r>l@935!","r>r+8@342!"],["trim","ask","messages","b>b@366","l>l@9!"]],"select":"run","insides":{}},{"id":"compare","tab":"Compare branches","ask":"What does the “pay on shipping” branch change?","file":"shop-feature/checkout.ts","base":"shop/checkout.ts","size":[350,640],"nodes":{"load":{"i":"data","n":"Load the cart","d":"The same on both branches.","ref":"pay-on-shipping: checkout.ts:22","code":["async function loadCart(cartId: string) {","  const cart = await carts.find(cartId)","  if (!cart) throw new Error(\"Cart not found\")","  return cart","}"]},"reserve":{"i":"repeat","n":"Reserve the items","d":"The same on both branches.","ref":"pay-on-shipping: checkout.ts:28","code":["async function reserveItems(cart) {","  const soldOut = []","  for (const item of cart.items) {","    const reserved = await stock.reserve(item.sku, item.quantity)","    if (!reserved) soldOut.push(item.sku)","  }","  return soldOut","}"]},"price":{"i":"code","n":"Price the cart","d":"The same on both branches.","ref":"pay-on-shipping: checkout.ts:37","code":["function priceCart(cart) {","  const subtotal = sumItems(cart.items)","  const discount = applyCoupon(cart.coupon, subtotal)","  return addTax(subtotal - discount, cart.country)","}"]},"fraud":{"i":"decision","n":"Check for fraud","d":"New on the branch. A big first order counts as risky.","diff":"added","ref":"pay-on-shipping: checkout.ts:43","code":["async function checkFraud(cart, token: string) {","  const history = await orders.findByCard(token)","  return cart.items.length > 20 && history.length === 0 ? \"high\" : \"low\"","}"]},"charge":{"i":"code","n":"Charge the card","d":"Only on main: takes the money at once.","diff":"deleted","ref":"main: checkout.ts:42","code":["async function chargeCard(total: number, token: string) {","  let payment = await gateway.charge(total, token)","  for (let attempt = 1; attempt \u003c 3 && payment.timedOut; attempt++) {","    await wait(attempt * 500)","    payment = await gateway.charge(total, token)","  }","  return payment","}"]},"hold":{"i":"clock","n":"Hold the amount","d":"New on the branch. Reserves the money without taking it.","diff":"added","ref":"pay-on-shipping: checkout.ts:48","code":["async function authorizeCard(total: number, token: string, risk: string) {","  return gateway.authorize(total, token, { verify: risk === \"high\" })","}"]},"release":{"i":"repeat","n":"Release the items","d":"The same on both branches.","when":"if the card was declined","ref":"pay-on-shipping: checkout.ts:52","code":["async function releaseItems(cart) {","  for (const item of cart.items) {","    await stock.release(item.sku, item.quantity)","  }","}"]},"save":{"i":"data","n":"Save the order","d":"Changed: the order now starts as not paid.","diff":"modified","ref":"pay-on-shipping: checkout.ts:58","code":["  async function saveOrder(cart, payment) {","-   return orders.insert({ items: cart.items, paymentId: payment.id })","+   return orders.insert({ items: cart.items, paymentId: payment.id, paid: false })","  }"]},"receipt":{"i":"check","n":"Send the receipt","d":"Only on main.","diff":"deleted","ref":"main: checkout.ts:61","code":["async function sendReceipt(order) {","  await outbox.add(\"receipt\", { orderId: order.id })","}"]},"later":{"i":"clock","n":"Charge later","d":"New on the branch. Queues the charge for when the order ships.","diff":"added","ref":"pay-on-shipping: checkout.ts:62","code":["async function scheduleCapture(order, payment) {","  await outbox.add(\"capture-on-shipping\", { orderId: order.id, paymentId: payment.id })","}"]},"answer":{"i":"screen","n":"Answer","k":"result","d":"Says paid, declined or sold out on both branches.","ref":"pay-on-shipping: checkout.ts:19","code":["export async function checkout(cartId: string, token: string) {","  const cart = await loadCart(cartId)","  const soldOut = await reserveItems(cart)","  if (soldOut.length > 0) {","    return { status: \"sold_out\", soldOut }","  }","  const total = priceCart(cart)","  const risk = await checkFraud(cart, token)","  const payment = await authorizeCard(total, token, risk)","  if (!payment.approved) {","    await releaseItems(cart)","    return { status: \"declined\", reason: payment.reason }","  }","  const order = await saveOrder(cart, payment)","  await scheduleCapture(order, payment)","  return { status: \"paid\", orderId: order.id }","}"],"mark":15}},"at":[{"load":[90,170],"release":[320,50],"price":[320,130],"fraud":[320,215],"reserve":[320,305],"charge":[590,80],"hold":[590,200],"save":[845,140],"receipt":[1085,80],"later":[1085,200],"answer":[1085,305]},{"load":[92,36],"release":[268,36],"reserve":[268,121],"price":[92,121],"fraud":[268,206],"charge":[92,301],"hold":[268,301],"save":[180,396],"receipt":[92,491],"later":[268,491],"answer":[180,591]}],"edges":[["load","release","","r>l@205","r>l@180"],["load","price","cart","r>l@205!","b>t"],["load","fraud","","r>l@205","r>l@180","added"],["load","reserve","","r>l@205","r>l@180"],["price","charge","total","r>l@450!","b>t","deleted"],["price","hold","total","r>l-9@465!","b>t-10@262!","added"],["fraud","hold","risk","r>l+9","b>t+10","added"],["charge","save","payment","r>l@715!","b>t-14","deleted"],["hold","save","hold","r>l@715!","b>t+14","added"],["save","receipt","order","r>l@965!","b>t-0","deleted"],["save","later","order","r>l@965!","b>t","added"],["reserve","answer","sold out","r>l","r>r@356!"],["save","answer","order id","b>l-12!","b>t!"]],"select":"save","insides":{}}]</script>
 <script>
 'use strict';
-/* Blueprint camera animation, made in the Sana project (blueprint_camera_animation.html).
-   One 3D model and one camera; every frame depends only on the time given to render(T). */
-function mansion(stage){
-// ---------- helpers ----------
-const W=1200,H=675,RAD=Math.PI/180,TAU=Math.PI*2;
-const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,t)=>a+(b-a)*t;
-const ss=x=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10)};
-const win=(t,a,b)=>ss((t-a)/(b-a));
-const bump=u=>{const s=Math.sin(Math.PI*clamp(u));return s*s};
-const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-
-// ---------- geometry groups ----------
-const groups={};
-function G(name,o={}){return groups[name]=Object.assign({name,F:[],L:[],S:[],X:[],clip:false,hatch:0,focus:false},o)}
-let seed=1;
-// a line; its ends may be pushed along the camera's right/up axis (sa,ua / sb,ub) to draw silhouettes
-// lod = largest view height (metres) at which the line is still fully visible
-function line(g,a,b,o={}){g.L.push(...a,...b,o.sa||0,o.ua||0,o.sb||0,o.ub||0,o.w||1.1,o.a??.9,o.dash||0,o.curve?1:0,o.lod||1e4,(seed=(seed*16807)%2147483647)/2147483647)}
-function quad(g,p,n,tint){
-  const c=cross(sub(p[2],p[0]),sub(p[3],p[1])), m=[0,1,2].map(i=>n.reduce((s,q)=>s+q[i],0));
-  for(const i of dot(c,m)>=0?[0,1,2,0,2,3]:[0,2,1,0,3,2])g.F.push(...p[i],...n[i],tint);
-}
-// union of axis-aligned boxes minus other boxes, with clean outlines
-function solid(g,adds,subs=[],o={}){
-  const C=[0,1,2].map(k=>[...new Set([...adds,...subs].flatMap(b=>[b[k],b[k+3]]).map(v=>+v.toFixed(5)))].sort((a,b)=>a-b));
-  const n=C.map(c=>c.length-1), idx=(i,j,k)=>(i*n[1]+j)*n[2]+k, f=new Uint8Array(n[0]*n[1]*n[2]);
-  const put=(b,v)=>{const r=[0,1,2].map(k=>[C[k].indexOf(+b[k].toFixed(5)),C[k].indexOf(+b[k+3].toFixed(5))]);
-    for(let i=r[0][0];i<r[0][1];i++)for(let j=r[1][0];j<r[1][1];j++)for(let k=r[2][0];k<r[2][1];k++)f[idx(i,j,k)]=v};
-  adds.forEach(b=>put(b,1)); subs.forEach(b=>put(b,0));
-  const at=q=>q[0]<0||q[1]<0||q[2]<0||q[0]>=n[0]||q[1]>=n[1]||q[2]>=n[2]?0:f[idx(...q)];
-  const tint=o.tint??1;
-  for(let d=0;d<3;d++){const u=(d+1)%3,v=(d+2)%3;
-    for(let i=0;i<=n[d];i++)for(let j=0;j<n[u];j++)for(let k=0;k<n[v];k++){
-      const q=[];q[d]=i;q[u]=j;q[v]=k;const hi=at(q);q[d]=i-1;const lo=at(q);if(hi===lo)continue;
-      const N=[0,0,0];N[d]=lo?1:-1;
-      const P=(a,b)=>{const p=[];p[d]=C[d][i];p[u]=C[u][a];p[v]=C[v][b];return p};
-      quad(g,[P(j,k),P(j+1,k),P(j+1,k+1),P(j,k+1)],[N,N,N,N],tint)}
-    for(let i=0;i<=n[u];i++)for(let j=0;j<=n[v];j++){let s=-1;
-      for(let k=0;k<=n[d];k++){let e=0;
-        if(k<n[d]){const c=(a,b)=>{const q=[];q[d]=k;q[u]=a;q[v]=b;return at(q)};
-          const a=c(i-1,j-1),b=c(i,j-1),c2=c(i-1,j),e2=c(i,j),m=a+b+c2+e2;e=(m&1)||(m===2&&a===e2)}
-        if(e&&s<0)s=k;
-        if(!e&&s>=0){const p=[],r=[];p[d]=C[d][s];r[d]=C[d][k];p[u]=r[u]=C[u][i];p[v]=r[v]=C[v][j];line(g,p,r,o);s=-1}}}}
-  // outline of a horizontal cut, stored once per height layer
-  if(o.section)for(let y=0;y<n[1];y++){const L={L:[]};
-    for(const [d,u] of [[0,2],[2,0]])for(let i=0;i<=n[u];i++){let s=-1;
-      for(let k=0;k<=n[d];k++){let e=0;if(k<n[d]){const q=[];q[1]=y;q[d]=k;q[u]=i;const a=at(q);q[u]=i-1;e=a!==at(q)}
-        if(e&&s<0)s=k;if(!e&&s>=0){const p=[0,0,0],r=[0,0,0];p[d]=C[d][s];r[d]=C[d][k];p[u]=r[u]=C[u][i];line(L,p,r,{w:1.9,a:1});s=-1}}}
-    g.S.push({y0:C[1][y],y1:C[1][y+1],L:L.L})}
-}
-const box=(g,b,o)=>solid(g,[b],[],o);
-function ring(g,c,r,y,o={},n=56){for(let i=0;i<n;i++){const a=i/n*TAU,b=(i+1)/n*TAU;
-  line(g,[c[0]+r*Math.cos(a),y,c[2]+r*Math.sin(a)],[c[0]+r*Math.cos(b),y,c[2]+r*Math.sin(b)],{...o,curve:1})}}
-// solid of revolution from a closed (radius, height) outline; the outline doubles as silhouette and section line
-function lathe(g,c,prof,o={}){
-  const n=o.seg||56;let A=0;for(let i=0;i<prof.length;i++){const p=prof[i],q=prof[(i+1)%prof.length];A+=p[0]*q[1]-q[0]*p[1]}
-  if(A<0)prof=[...prof].reverse();
-  for(let i=0;i<prof.length;i++){const p=prof[i],q=prof[(i+1)%prof.length];
-    if(p[0]<1e-9&&q[0]<1e-9)continue;
-    const l=Math.hypot(q[0]-p[0],q[1]-p[1]),nr=(q[1]-p[1])/l,ny=-(q[0]-p[0])/l;
-    const P=(v,t)=>[c[0]+v[0]*Math.cos(t),c[1]+v[1],c[2]+v[0]*Math.sin(t)],N=t=>[nr*Math.cos(t),ny,nr*Math.sin(t)];
-    for(let s=0;s<n;s++){const a=s/n*TAU,b=(s+1)/n*TAU;quad(g,[P(p,a),P(q,a),P(q,b),P(p,b)],[N(a),N(a),N(b),N(b)],o.tint??1)}
-    const flat=Math.abs(q[1]-p[1])<Math.abs(q[0]-p[0])*1.2;
-    for(const s of [1,-1])line(flat?{L:g.X}:g,[c[0],c[1]+p[1],c[2]],[c[0],c[1]+q[1],c[2]],{...o,sa:s*p[0],sb:s*q[0],curve:1});
-    if(p[0]>1e-6&&!o.noRings)ring(g,c,p[0],c[1]+p[1],o,n)}
-}
-const disc=(g,x,z,r,y0,y1,o)=>lathe(g,[x,0,z],[[0,y0],[r,y0],[r,y1],[0,y1]],o);
-function sphere(g,c,r,o={}){const pr=[];for(let i=0;i<=12;i++){const a=(-90+i*15)*RAD;pr.push([Math.max(0,r*Math.cos(a)),r*Math.sin(a)])}
-  const L=g.L;g.L=[];lathe(g,c,pr,{...o,noRings:1});g.L=L;
-  for(let i=0;i<56;i++){const a=i/56*TAU,b=(i+1)/56*TAU;line(g,c,c,{...o,curve:1,sa:r*Math.cos(a),ua:r*Math.sin(a),sb:r*Math.cos(b),ub:r*Math.sin(b)})}
-  ring(g,c,r*.985,c[1]+r*.17,{...o,w:.7,a:.35});ring(g,c,r*.8,c[1]+r*.6,{...o,w:.7,a:.35})}
-function prism(g,c,dir,len,r,n,o={}){const side=[-dir[2],0,dir[0]],P=(i,t)=>{const a=(i+.5)/n*TAU;return [0,1,2].map(k=>c[k]+dir[k]*t+side[k]*r*Math.cos(a)+(k===1?r*Math.sin(a):0))};
-  for(let i=0;i<n;i++){const a=(i+1)/n*TAU,N=[0,1,2].map(k=>side[k]*Math.cos(a)+(k===1?Math.sin(a):0));
-    quad(g,[P(i,0),P(i+1,0),P(i+1,len),P(i,len)],[N,N,N,N],o.tint??1);
-    for(const [t,s] of [[0,-1],[len,1]]){const M=dir.map(v=>v*s),m=[0,1,2].map(k=>c[k]+dir[k]*t);quad(g,[m,P(i,t),P(i+1,t),m],[M,M,M,M],o.tint??1);line(g,P(i,t),P(i+1,t),{...o,curve:1})}
-    line(g,P(i,0),P(i,len),{...o,curve:1})}}
-
-// ---------- the world (x east, y up, z south, metres) ----------
-const FL=.6, CUT=1.8;
-{
-  const site=G('site');
-  const lot=[[-4,-3],[28,-3],[28,20],[-4,20]];lot.forEach((p,i)=>{const q=lot[(i+1)%4];line(site,[p[0],0,p[1]],[q[0],0,q[1]],{dash:8,a:.5,w:1})});
-  for(let i=-2;i<=26;i+=4)line(site,[i,-.02,-3],[i,-.02,20],{a:.16,w:.8,curve:1});
-  for(let j=-1;j<=19;j+=4)line(site,[-4,-.02,j],[28,-.02,j],{a:.16,w:.8,curve:1});
-  solid(site,[[.8,0,13.5,19.3,.25,18]],[[2.4,.05,14.5,12.2,.25,17.3]],{tint:.62,a:.8});
-  box(site,[2.4,.02,14.5,12.2,.12,17.3],{tint:.85,a:.5});
-  for(let r=0;r<4;r++)line(site,[3+r*.5,.13,15+r*.6],[11.4-r*.6,.13,15+r*.6],{dash:14,a:.4,w:.9,curve:1});
-  for(let i=0;i<2;i++)box(site,[13.6,0,13.5+i*.6,17.4,.45-i*.15,14.1+i*.6],{tint:.8,w:1});
-  for(const [x,z,r,h] of [[-2.2,11.2,1.35,3],[-1.9,4.5,1,2.3],[26.3,3.2,1.2,2.8]]){disc(site,x,z,.09,0,h-r*.7,{w:.9});sphere(site,[x,h,z],r,{tint:.72,w:1.2})}
-
-  const base=G('base',{focus:1});box(base,[0,0,0,24,FL,13.5],{tint:.55,w:1.3});
-  const walls=G('walls',{clip:1,hatch:.24,focus:1}),T=4.2;
-  solid(walls,[[0,FL,0,24,T,.4],[0,FL,13.1,24,T,13.5],[0,FL,0,.4,T,13.5],[23.6,FL,0,24,T,13.5],
-    [3.8,FL,.4,4,T,7],[12,FL,.4,12.2,T,7],[.4,FL,7,10.8,T,7.2],[16,FL,.4,16.25,T,13.1],[16.25,FL,6.3,23.6,T,6.5],[20.1,FL,.4,20.3,T,6.3]],
-   [[3.8,FL,5.1,4,2.8,6.1],[12,FL,4.4,12.2,2.9,6.6],[16,FL,8.4,16.25,2.8,9.5],[16,FL,4.9,16.25,2.8,5.9],[20.1,FL,4.7,20.3,2.8,5.6],
-    [13.8,FL,13.1,16,3.65,13.5],[17.2,FL,13.1,22.6,3.15,13.5],[1.2,.9,13.1,12.2,3.8,13.5],
-    [23.6,1.4,1.6,24,3.3,4.4],[23.6,1.4,7.6,24,3.3,11.4],[6,1.66,0,9.6,3.3,.4],[1,1.5,0,3,3.3,.4],[13,1.5,0,15.2,3.3,.4],[17,1.5,0,19.4,3.3,.4],[0,1.5,8.6,.4,3.3,11.6]],{w:1.7,a:1,section:1});
-  const glass=G('glass',{clip:1,focus:1});
-  const panes=(g,x0,x1,n,y0,y1,z,o)=>{const s=(x1-x0)/n;for(let i=0;i<n;i++)box(g,[x0+i*s,y0,z-.03,x0+(i+1)*s,y1,z+.03],{tint:1.35,w:1,a:.85,...o})};
-  const panesZ=(g,z0,z1,n,y0,y1,x)=>{const s=(z1-z0)/n;for(let i=0;i<n;i++)box(g,[x-.03,y0,z0+i*s,x+.03,y1,z0+(i+1)*s],{tint:1.35,w:1,a:.85})};
-  const shine=(g,x0,x1,y0,y1,z)=>{for(let x=x0+.5;x<x1-1;x+=1.1)line(g,[x,y0+.2,z+.04],[Math.min(x+(y1-y0-.5)*.45,x1),y1-.3,z+.04],{w:.7,a:.28,lod:40,curve:1})};
-  panes(glass,1.2,12.2,5,.9,3.8,13.3);shine(glass,1.2,12.2,.9,3.8,13.3);
-  panesZ(glass,1.6,4.4,2,1.4,3.3,23.8);panesZ(glass,7.6,11.4,3,1.4,3.3,23.8);panesZ(glass,8.6,11.6,2,1.5,3.3,.2);
-  panes(glass,6,9.6,3,1.66,3.3,.2);panes(glass,1,3,1,1.5,3.3,.2);panes(glass,13,15.2,2,1.5,3.3,.2);panes(glass,17,19.4,2,1.5,3.3,.2);
-  panes(glass,13.8,16,2,FL,3.65,13.3,{tint:.75});
-  for(let i=0;i<6;i++)box(glass,[17.2,FL+i*.425,13.2,22.6,FL+(i+1)*.425,13.28],{tint:.7,w:.9,a:.7});
-
-  const slab=G('slab',{clip:1});box(slab,[-.4,4.2,.1,24,4.65,14.1],{w:1.7,a:1,tint:.95});
-  const upper=G('upper',{clip:1,hatch:.24}),U0=4.65,U1=8;
-  solid(upper,[[2.2,U0,.8,21.8,U1,1.15],[2.2,U0,11.85,21.8,U1,12.2],[2.2,U0,.8,2.55,U1,12.2],[21.45,U0,.8,21.8,U1,12.2],[9,U0,1.15,9.2,U1,11.85],[15,U0,1.15,15.2,U1,11.85],[15.2,U0,6.4,21.45,U1,6.6],[2.55,U0,6.4,9,U1,6.6]],
-    [[3.2,5.15,11.85,13,7.45,12.2],[21.45,5.35,2,21.8,7.25,10.6],[4,5.35,.8,8,7.25,1.15],[16,5.35,.8,20,7.25,1.15],[9,U0,8.5,9.2,6.8,9.5],[15,U0,8.5,15.2,6.8,9.5]],{w:1.8,a:1,section:1});
-  panes(upper,3.2,13,4,5.15,7.45,12.03);shine(upper,3.2,13,5.15,7.45,12.03);panesZ(upper,2,10.6,4,5.35,7.25,21.63);
-  for(let x=14.4;x<=20.7;x+=.62)box(upper,[x,4.85,12.2,x+.14,7.65,12.45],{tint:1.25,w:.9,a:.8});
-  box(upper,[3,U0,2,5,5.1,4.5],{w:.9,a:.7});box(upper,[17,U0,2,19.2,5.1,4.5],{w:.9,a:.7});
-  for(let i=0;i<5;i++)box(upper,[2.2+i*2.32,U0,13.98,2.2+(i+1)*2.32,5.7,14.03],{tint:1.35,w:1,a:.85});
-  const roof=G('roof',{clip:1});solid(roof,[[1.8,8,.4,22.2,8.5,12.6]],[[2.2,8.3,.8,21.8,8.5,12.2]],{w:1.8,a:1,tint:1.08});
-  for(let i=0;i<4;i++)box(roof,[5.5+i*1.85,8.3,3,5.5+(i+1)*1.85,8.8,8.2],{tint:1.4,w:1.1});
-  box(roof,[15.5,8.3,3.4,17.6,8.75,5.2],{tint:.8,w:1});
-
-  const fur=G('furniture',{clip:1,focus:1}),f=(b,o)=>box(fur,b,{w:1,a:.85,lod:30,...o});
-  const R=(g,x0,z0,x1,z1,y,o)=>{line(g,[x0,y,z0],[x1,y,z0],o);line(g,[x1,y,z0],[x1,y,z1],o);line(g,[x1,y,z1],[x0,y,z1],o);line(g,[x0,y,z1],[x0,y,z0],o)};
-  solid(fur,[[1.6,FL,8.1,6.9,1.05,9],[1.6,FL,8.1,2.5,1.05,11.6],[1.6,1.05,8.1,6.9,1.4,8.35],[1.6,1.05,8.1,1.85,1.4,11.6]],[],{w:1.1,a:.9});f([3.7,FL,9.9,6,.95,11]);f([9.6,FL,8.4,10.2,1.1,11.8]);
-  R(fur,1.2,7.7,7.6,12.3,FL+.01,{dash:5,a:.45,w:.9});
-  f([13,FL,1.4,15.1,1.35,4.2],{tint:1.15});for(let i=0;i<3;i++){f([12.5,FL,1.6+i*.9,12.95,1.1,2.1+i*.9]);f([15.15,FL,1.6+i*.9,15.6,1.1,2.1+i*.9])}
-  f([.5,FL,.8,3.4,1.35,1.6]);f([1.5,FL,1.8,2.2,1.1,2.4]);f([.4,FL,3.4,.8,1.7,6.4]);
-  f([16.8,FL,1.2,19.3,1.15,4],{tint:1.1});f([17,1.15,1.3,18,1.3,1.9]);f([18.1,1.15,1.3,19.1,1.3,1.9]);f([16.8,FL,.5,19.3,1.5,.62]);
-  solid(fur,[[20.6,FL,.6,23.4,1.2,1.8]],[[20.8,.8,.8,23.2,1.2,1.6]],{w:1,a:.85,lod:30});disc(fur,22.9,3.4,.28,FL,1.05,{w:1,lod:24});f([20.4,FL,2.6,20.9,1.45,4.2]);
-  for(const x of [17.4,20.6]){f([x,.75,7.5,x+1.95,1.25,12.2],{tint:.85});f([x+.2,1.25,9,x+1.75,1.75,11.4],{tint:1.1})}
-  for(let i=0;i<11;i++)f([12.5,FL,11.6-i*.38,14.1,FL+.2*(i+1),11.98-i*.38],{tint:1.05});
-
-  const kit=G('kitchen',{clip:1,focus:1}),c={w:1.2,a:.95,lod:30};
-  for(let x=4.6;x<12;x+=.6)line(kit,[x,FL+.004,.4],[x,FL+.004,7],{w:.7,a:.2,lod:13,curve:1});
-  for(let z=1;z<7;z+=.6)line(kit,[4,FL+.004,z],[12,FL+.004,z],{w:.7,a:.2,lod:13,curve:1});
-  solid(kit,[[4,FL,.4,10.9,1.52,1.05],[4,FL,1.05,4.65,1.52,4.8]],[[7.05,1.3,.52,7.65,1.52,.93],[7.75,1.3,.52,8.35,1.52,.93]],{...c,tint:1.12});
-  box(kit,[11.22,FL,.4,12,2.6,1.3],c);box(kit,[11.22,FL,1.3,12,2.6,2.15],c);box(kit,[11.3,FL,2.25,12,2.6,3.7],{...c,tint:.9});
-  line(kit,[11.15,1.5,.5],[11.15,1.5,1.2],{w:1.6,lod:12});line(kit,[11.15,1.5,1.4],[11.15,1.5,2.05],{w:1.6,lod:12});
-  disc(kit,7.7,.47,.03,1.52,1.72,{w:1,lod:12});box(kit,[7.68,1.7,.47,7.72,1.73,.72],{w:1,lod:12});
-  R(kit,8.6,.45,9.2,1.02,1.525,{dash:5,w:1,a:.7,lod:12});line(kit,[4,1.525,.8],[6.8,1.525,.8],{dash:6,w:.9,a:.5,lod:12});
-  for(let i=0;i<6;i++)line(kit,[4.12,1.525,2.2+i*.12],[4.52,1.525,2.2+i*.12],{w:.8,a:.5,lod:11});
-  for(let i=0;i<4;i++){const x=6.85+i*.77;disc(kit,x,5.2,.19,1.2,1.27,{...c,w:1.1});disc(kit,x,5.2,.03,FL,1.2,{w:.8,a:.7,lod:12})}
-  const isl=G('island',{clip:1,focus:1});box(isl,[6.4,FL,3.46,9.6,1.52,4.86],{w:1.7,a:1,tint:1.2,lod:40});line(isl,[6.4,1.525,4.68],[9.6,1.525,4.68],{dash:6,w:.9,a:.55,lod:12});
-
-  // door swings, drawn flat on the floor
-  const plan=G('plan',{focus:1});
-  const door=(x,z,r,a0,leaf)=>{for(let i=0;i<14;i++){if(i%3===2)continue;const a=(a0+i*90/14)*RAD,b=(a0+(i+1)*90/14)*RAD;line(plan,[x+r*Math.cos(a),FL+.01,z+r*Math.sin(a)],[x+r*Math.cos(b),FL+.01,z+r*Math.sin(b)],{curve:1,w:1,a:.75})}
-    line(plan,[x,FL+.01,z],[x+r*Math.cos(leaf*RAD),FL+.01,z+r*Math.sin(leaf*RAD)],{w:1.5})};
-  door(3.8,5.1,1,90,180);door(16,8.4,1.1,90,180);door(16.25,5.9,1,270,0);door(13.8,13.1,1.1,270,270);door(16,13.1,1.1,180,270);door(20.3,5.6,.9,270,0);
-}
-// ---------- cooktop and hero burner ----------
-const SX=7.35,SZ=4.16,DY=1.535,HB=[7.6,DY,4.24],RT=[-Math.SQRT1_2,0,-Math.SQRT1_2];
-{
-  const grate=(g,x,z)=>{const e=.0045,y0=DY+.031,y1=DY+.041,s=[];
-    for(const d of [1,-1]){const a=d>0?.026:-.098,b=d>0?.098:-.026,p=d>0?.089:-.098,q=d>0?.098:-.089;
-      s.push([x+a,y0,z-e,x+b,y1,z+e],[x-e,y0,z+a,x+e,y1,z+b],[x+p,DY,z-e,x+q,y1,z+e],[x-e,DY,z+p,x+e,y1,z+q])}
-    solid(g,s,[],{w:1.1,a:.95,lod:7,tint:.85});lathe(g,[x,DY,z],[[.070,.033],[.076,.033],[.076,.041],[.070,.041]],{w:1,a:.9,lod:11,tint:.85})};
-  const deck=G('deck');box(deck,[6.9,1.52,3.9,7.8,DY,4.42],{w:1.7,a:1,lod:40,tint:.8});box(deck,[6.93,1.417,3.93,7.77,1.52,4.39],{w:1.1,a:.8,lod:3,tint:.6});
-  box(deck,[6.935,DY,3.93,7.765,DY+.002,4.335],{w:.8,a:.5,lod:3,tint:.68});
-  for(let k=0;k<4;k++){const x=7.17+k*.12;disc(deck,x,4.378,.017,DY,DY+.022,{w:1,lod:5,tint:1.2});line(deck,[x,DY+.023,4.378],[x,DY+.023,4.394],{w:1.3,lod:3})}
-  for(const [x,z,s] of [[7.1,4.035,.9],[7.6,4.035,.72],[7.1,4.24,.64]]){const b=.06*s;
-    lathe(deck,[x,DY,z],[[0,.002],[b*1.15,.002],[b*1.15,.005],[b*.93,.007],[b*.93,.02],[0,.02]],{w:1,lod:9});
-    lathe(deck,[x,DY,z],[[0,.0205],[b,.0205],[b,.025],[b*.93,.028],[0,.028]],{w:1.1,lod:16,tint:1.15});ring(deck,[x,0,z],b*.5,DY+.0285,{w:.8,a:.6,lod:4});grate(deck,x,z)}
-  grate(G('heroGrate'),HB[0],HB[2]);
-  const sec={hatch:.0035},o={w:1.25,a:1,lod:3};
-  const p1=G('cap',sec),p2=G('crown',sec),p3=G('collar',sec),p4=G('spark',sec),p5=G('orifice',sec);
-  lathe(p1,HB,[[.030,.0205],[.060,.0205],[.060,.0245],[.056,.028],[.034,.028],[.030,.0255]],{...o,lod:16,tint:1.2});
-  lathe(p1,HB,[[0,.0205],[.0255,.0205],[.0255,.026],[.021,.029],[0,.029]],{...o,tint:1.3});
-  lathe(p2,HB,[[.016,.003],[.052,.003],[.056,.006],[.056,.0198],[.050,.0198],[.050,.009],[.0245,.009],[.0245,.0198],[.016,.0198]],{...o,tint:1.05});
-  for(const [n,r,y0,y1,w,l] of [[52,.0564,.0095,.0178,2.1,.9],[22,.0248,.012,.018,1.5,.8]])for(let i=0;i<n;i++){const a=i/n*TAU,X=HB[0]+r*Math.cos(a),Z=HB[2]+r*Math.sin(a);line(p2,[X,DY+y0-(i%3?0:.0015),Z],[X,DY+y1,Z],{w,a:.85,lod:l,curve:1})}
-  lathe(p3,HB,[[.016,-.020],[.030,-.020],[.030,-.016],[.022,-.009],[.028,-.002],[.038,-.002],[.038,.0025],[.018,.0025],[.010,-.009]],{...o,tint:1.1});
-  for(let i=0;i<6;i++){const a=(i+.5)/6*TAU;ring(p3,[HB[0]+.033*Math.cos(a),0,HB[2]+.033*Math.sin(a)],.0026,DY+.0027,{w:.9,lod:.9},16)}
-  const E=add(HB,RT.map(v=>v*.068));
-  lathe(p4,E,[[0,-.024],[.0045,-.024],[.0045,-.010],[.0062,-.009],[.0062,-.004],[.0042,-.003],[.0042,.006],[0,.006]],{...o,seg:24,tint:1.35});lathe(p4,E,[[0,.006],[.0011,.006],[.0011,.017],[0,.017]],{...o,w:1,seg:12,tint:1.6});
-  prism(p4,add(E,RT.map((v,i)=>i===1?-.0125:v*-.018)),RT,.013,.0022,4,{...o,w:1});prism(p4,[E[0],E[1]-.022,E[2]],RT,.02,.0013,8,{...o,w:.9});
-  lathe(p5,HB,[[.014,-.046],[.034,-.046],[.034,-.034],[.046,-.030],[.046,-.0125],[.062,-.0125],[.062,-.0055],[.040,-.0055],[.040,-.023],[.014,-.029]],{...o,tint:.95});
-  lathe(p5,HB,[[.0018,-.041],[.0135,-.041],[.0135,-.034],[.007,-.031],[.005,-.023],[.0018,-.023]],{...o,w:1,tint:1.4,seg:32});
-  for(let i=0;i<4;i++){const a=(i+.5)/4*TAU;ring(p5,[HB[0]+.053*Math.cos(a),0,HB[2]+.053*Math.sin(a)],.0032,DY-.0053,{w:1,lod:.9},18)}
-  const L=RT.map(v=>-v);prism(p5,[HB[0]+L[0]*.03,DY-.039,HB[2]+L[2]*.03],L,.034,.0052,12,{...o,w:1});prism(p5,[HB[0]+L[0]*.052,DY-.039,HB[2]+L[2]*.052],L,.011,.0085,6,{...o,w:1.1,tint:1.2});
-}
-const PARTS=['orifice','spark','collar','crown','cap'], SPREAD=[0,.045,.094,.124,.163], LIFT=.09;
-
-// ---------- WebGL ----------
-const glc=document.createElement('canvas');glc.width=1920;glc.height=1080;
-const gl=glc.getContext('webgl2',{antialias:true,alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
-const COMMON=`#version 300 es
-precision highp float;
-uniform vec3 uT,uR,uU,uB,uOff;uniform float uC,uS,uA,uZn;uniform vec2 uO,uD;
-vec4 proj(vec3 r,float bias){float z=dot(r,uB),w=1.-uC*z,zb=min(z+bias,uZn),wb=1.-uC*zb;
- return vec4(dot(r,uR)*uS/1.7777778+uO.x*w,dot(r,uU)*uS+uO.y*w,(uD.x*zb+uD.y)/wb*w,w);}
-`;
-const FV=COMMON+`layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in float t;out vec3 vP,vN;out float vT;
-void main(){vP=p+uOff;vN=n;vT=t;gl_Position=proj(vP-uT,0.);}`;
-const CLIP=`uniform vec4 uCutV;uniform float uCutY;uniform vec4 uFoc;uniform float uFocS;
-float foc(vec3 p){vec2 a=smoothstep(uFoc.xy-.35,uFoc.xy,p.xz)*(1.-smoothstep(uFoc.zw,uFoc.zw+.35,p.xz));return uFocS*(1.-a.x*a.y);}`;
-// back faces seen through a cut are painted as the hatched cut surface
-const FF=`#version 300 es
-precision highp float;uniform vec3 uT,uR,uU,uB;uniform float uC,uA,uHatch;${CLIP}
-in vec3 vP,vN;in float vT;out vec4 o;
-void main(){if(vP.y>uCutY||dot(vP,uCutV.xyz)>uCutV.w)discard;
- vec3 top=vec3(.133,.365,.69),L=vec3(.071,.243,.502),R=vec3(.043,.169,.369),c;
- if(gl_FrontFacing){vec3 n=normalize(vN);float s=dot(n,uR)*.5+.5;c=mix(L,R,s);c=n.y>0.?mix(c,top,n.y):mix(c,R*.7,-n.y);c*=vT;}
- else{c=top*vT*.9;if(uHatch>0.){vec3 d=uB-(vP-uT)*uC;vec3 h;float q;
-   if(uCutV.w<1e5){h=vP+d*((uCutV.w-dot(vP,uCutV.xyz))/max(dot(d,uCutV.xyz),1e-3));q=dot(h,uR)+h.y;}
-   else{h=vP+d*((uCutY-vP.y)/max(d.y,1e-3));q=h.x+h.z;}
-   q=q/uHatch;float e=abs(fract(q)-.5),w=fwidth(q);c=mix(vec3(.09,.30,.60),vec3(.80,.90,1.),(1.-smoothstep(w*.5,w*1.3,e))*(1.-smoothstep(.25,.6,w))*.85);}}
- c=mix(c,vec3(.047,.16,.34),foc(vP)*.72);o=vec4(c,1.)*uA;}`;
-const LV=COMMON+`uniform float uVh,uDraw,uSk,uPx;
-layout(location=0)in vec2 q;layout(location=1)in vec3 a;layout(location=2)in vec3 b;layout(location=3)in vec4 s;layout(location=4)in vec4 m;layout(location=5)in vec2 e;
-out vec3 vP;out vec4 vE;out float vA,vDash,vW,vSd;
-float h(float x){return fract(sin(x*91.7)*43758.5)-.5;}
-void main(){vec3 A=a+uOff+uR*s.x+uU*s.y-uT,B=b+uOff+uR*s.z+uU*s.w-uT;B=mix(A,B,uDraw);
- float al=m.y*(1.-smoothstep(e.x,e.x*2.,uVh));
- float za=dot(A,uB),zb=dot(B,uB);
- if(al*uA<.004||uDraw<.001||(za>uZn&&zb>uZn)){gl_Position=vec4(2.,2.,2.,1.);return;}
- if(za>uZn)A=mix(A,B,(za-uZn)/(za-zb));if(zb>uZn)B=mix(B,A,(zb-uZn)/(zb-za));
- float bias=uVh*.0026;vec4 ca=proj(A,bias),cb=proj(B,bias);vec2 R=vec2(960.,540.);
- vec2 pa=ca.xy/ca.w*R,pb=cb.xy/cb.w*R,d=pb-pa;float l=length(d);d=l>1e-4?d/l:vec2(1.,0.);vec2 nn=vec2(-d.y,d.x);
- float st=m.w>.5?0.:uSk*min(1.,l/70.);float hw=m.x*uPx*.5+1.;
- vec2 P=mix(pa,pb,q.x)+nn*h(e.y+q.x)*2.4*st+d*(q.x*2.-1.)*(m.w>.5?hw*.35:hw*.5+3.5*st)+nn*q.y*hw;
- vec4 c=mix(ca,cb,q.x);gl_Position=vec4(P/R*c.w,c.z,c.w);
- vP=mix(A,B,q.x)+uT;vE=vec4(q.y*hw*c.w,q.x*l*c.w,0.,c.w);vA=al;vDash=m.z*uPx;vW=m.x*uPx*.5;vSd=e.y;}`;
-const LF=`#version 300 es
-precision highp float;uniform float uA,uSk;uniform vec3 uTint;${CLIP}
-in vec3 vP;in vec4 vE;in float vA,vDash,vW,vSd;out vec4 o;
-void main(){if(vP.y>uCutY+.004||dot(vP,uCutV.xyz)>uCutV.w+2e-4)discard;
- vec2 e=vE.xy/vE.w;float a=1.-smoothstep(vW-.5,vW+.6,abs(e.x));
- if(vDash>0.){float f=mod(e.y,vDash*1.65);a*=1.-smoothstep(vDash-.7,vDash+.7,f);}
- a*=1.-uSk*.22*(.5+.5*sin(e.y*.045+vSd*60.))*(.6+.4*sin(e.y*.013+vSd*17.));
- a*=vA*uA*(1.-foc(vP)*.78);o=vec4(uTint,1.)*a;}`;
-function prog(v,f){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));gl.attachShader(p,x)}
-  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
-  const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name)}return {p,u}}
-const PF=prog(FV,FF),PL=prog(LV,LF);
-const qb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,-1,1,-1,0,1,1,1]),gl.STATIC_DRAW);
-function lineVAO(L){const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,qb);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(L),gl.STATIC_DRAW);let o=0;
-  [3,3,4,4,2].forEach((n,i)=>{gl.enableVertexAttribArray(i+1);gl.vertexAttribPointer(i+1,n,gl.FLOAT,false,64,o*4);gl.vertexAttribDivisor(i+1,1);o+=n});return {v,n:L.length/16}}
-for(const g of Object.values(groups)){
-  g.fv=gl.createVertexArray();gl.bindVertexArray(g.fv);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g.F),gl.STATIC_DRAW);
-  [[3,0],[3,12],[1,24]].forEach(([n,o],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,o)});g.fn=g.F.length/7;
-  g.lv=lineVAO(g.L);g.xv=lineVAO(g.X);g.S=g.S.map(s=>({...s,...lineVAO(s.L)}));g.F=g.L=g.X=null}
-gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-
-// ---------- camera ----------
-// Perspective strength is 2*tan(fov/2)/viewHeight. At fov 0 it is exactly orthographic, so there is no lens swap to hide.
-function axes(c){if(c.ax)return c.ax;const y=c.yaw*RAD,p=c.pitch*RAD,sy=Math.sin(y),cy=Math.cos(y),sp=Math.sin(p),cp=Math.cos(p);
-  return c.ax={R:[cy,0,-sy],U:[-sp*sy,cp,-sp*cy],B:[cp*sy,sp,cp*cy],H:[sy,0,cy],c:2*Math.tan(c.fov*RAD/2)/c.vh}}
-function project(c,p){const a=axes(c),r=sub(p,c.t),w=Math.max(.05,1-a.c*dot(r,a.B)),s=H/c.vh/w;return [W/2+c.ox+dot(r,a.R)*s,H/2+c.oy-dot(r,a.U)*s]}
-
-let sketchOn=true,annOn=true,explodeAmt=1;
-// items: {g: group, fill: opacity, line: opacity, off: offset}
-function pass(c,items,o={}){
-  gl.clear(gl.DEPTH_BUFFER_BIT);
-  const a=axes(c),zn=a.c>1e-9?Math.min(45,.95/a.c):45,zf=-45,wn=1-a.c*zn,wf=1-a.c*zf,A=-(wn+wf)/(zn-zf),B=-wn-A*zn,al=o.alpha??1;
-  for(const P of [PF,PL]){gl.useProgram(P.p);const u=P.u;gl.uniform3fv(u.uT,c.t);gl.uniform3fv(u.uR,a.R);gl.uniform3fv(u.uU,a.U);gl.uniform3fv(u.uB,a.B);
-    gl.uniform1f(u.uC,a.c);gl.uniform1f(u.uS,2/c.vh);gl.uniform1f(u.uZn,zn);gl.uniform2f(u.uO,c.ox*2/W,-c.oy*2/H);gl.uniform2f(u.uD,A,B);
-    const v=o.vcut;gl.uniform4f(u.uCutV,...(v==null?[0,0,0,1e6]:[...a.H,dot(a.H,HB)+v]));gl.uniform4f(u.uFoc,3.75,-.1,12.25,7.25)}
-  gl.useProgram(PL.p);gl.uniform1f(PL.u.uVh,c.vh);gl.uniform1f(PL.u.uPx,1.6);gl.uniform1f(PL.u.uSk,sketchOn?1:0);gl.uniform3f(PL.u.uTint,.965,.985,1);gl.uniform1f(PL.u.uDraw,1);
-  const set=(u,it)=>{gl.uniform3fv(u.uOff,it.off||[0,0,0]);gl.uniform1f(u.uCutY,it.g.clip&&o.cut!=null?o.cut:1e5);gl.uniform1f(u.uFocS,it.g.focus?(o.focus||0):0)};
-  const fill=(it,f)=>{gl.useProgram(PF.p);set(PF.u,it);gl.uniform1f(PF.u.uA,f);gl.uniform1f(PF.u.uHatch,it.g.hatch);gl.bindVertexArray(it.g.fv);gl.drawArrays(gl.TRIANGLES,0,it.g.fn)};
-  const lines=it=>{gl.useProgram(PL.p);set(PL.u,it);gl.uniform1f(PL.u.uA,it.line*al);gl.bindVertexArray(it.g.lv.v);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,it.g.lv.n);
-    if(o.vcut!=null&&it.g.xv.n){gl.bindVertexArray(it.g.xv.v);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,it.g.xv.n)}
-    if(it.g.clip&&o.cut!=null)for(const s of it.g.S)if(o.cut>s.y0&&o.cut<=s.y1){gl.uniform3f(PL.u.uOff,0,o.cut,0);gl.bindVertexArray(s.v);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,s.n)}};
-  const whole=items.filter(i=>i.fill*al>=.999),fade=items.filter(i=>i.fill*al<.999&&(i.fill*al>.002||i.line*al>.002));
-  gl.disable(gl.BLEND);gl.depthMask(true);whole.forEach(i=>fill(i,1));
-  gl.enable(gl.BLEND);gl.depthMask(false);whole.forEach(lines);
-  const ff=fade.filter(i=>i.fill*al>.002);
-  if(ff.length){gl.depthMask(true);gl.colorMask(false,false,false,false);ff.forEach(i=>fill(i,1));gl.colorMask(true,true,true,true);gl.depthMask(false);ff.forEach(i=>fill(i,i.fill*al))}
-  fade.forEach(lines);gl.depthMask(true);gl.disable(gl.BLEND);
-}
-
-// ---------- timeline ----------
-const DW=3.6,TR=[2.4,2.0,2.4,2.6,3.2],START=[];let TOTAL=0;TR.forEach((d,i)=>{START[i]=TOTAL;TOTAL+=DW+d});
-const VIEWS=[
- {tab:'1. Mansion',code:'SHEET A-01 / EXTERIOR',title:'MODERN MANSION EXTERIOR',n:200,proj:'PERSPECTIVE',t:[11.8,2.6,8],yaw:45,pitch:35.264,fov:28,vh:33.5,ox:0,oy:-12},
- {tab:'2. Floorplan',code:'SHEET A-02 / ORTHOGRAPHIC',title:'MANSION FLOORPLAN, LEVEL 01',n:120,proj:'TOP ORTHO',t:[12,FL,8],yaw:0,pitch:90,fov:0,vh:24.5,ox:0,oy:6},
- {tab:'3. Kitchen',code:'SHEET A-03 / ORTHOGRAPHIC',title:'KITCHEN ROOM PLAN & ISLAND',n:40,proj:'TOP ORTHO',t:[8,FL,3.7],yaw:0,pitch:90,fov:0,vh:10,ox:0,oy:8},
- {tab:'4. Stove top',code:'SHEET M-01 / MULTI-VIEW',title:'4-BURNER STOVE TOP ASSEMBLY',n:10,proj:'ORTHO + ISO',t:[SX,1.5,SZ],yaw:45,pitch:35.264,fov:0,vh:1.6,ox:285,oy:0},
- {tab:'5. Burner',code:'SHEET M-02 / EXPLODED DETAIL',title:'DUAL-RING BURNER SUB-ASSEMBLY',n:2,proj:'ISO + SEC A-A',t:[HB[0],DY+LIFT+.072,HB[2]],yaw:135,pitch:30,fov:0,vh:.4,ox:-200,oy:14}];
-const locate=T=>{T=((T%TOTAL)+TOTAL)%TOTAL;let i=4;while(T<START[i])i--;const l=T-START[i];return {T,i,l,u:l>DW?(l-DW)/TR[i]:0}};
-
-function camera(i,l,u){
-  const A=VIEWS[i],B=VIEWS[(i+1)%5];
-  if(!u){const b=bump(l/DW),iso=A.pitch<80;return {t:A.t,yaw:A.yaw+(iso?2.2*b:0),pitch:A.pitch,fov:A.fov,vh:A.vh*(1-.014*b),ox:A.ox,oy:A.oy}}
-  // rotation leads, the lens follows, zoom finishes last
-  const r=win(u,0,.9),f=win(u,.05,.95),z=win(u,.05,1),b=bump(ss(u)),vh=Math.exp(lerp(Math.log(A.vh),Math.log(B.vh),z)),m=(vh-A.vh)/(B.vh-A.vh);
-  const c={t:A.t.map((v,k)=>lerp(v,B.t[k],m)),yaw:lerp(A.yaw,B.yaw,r),pitch:lerp(A.pitch,B.pitch,r),fov:lerp(A.fov,B.fov,f),vh,ox:lerp(A.ox,B.ox,z),oy:lerp(A.oy,B.oy,z)};
-  if(i===1){c.pitch-=34*b;c.yaw-=20*b;c.fov+=26*b}
-  if(i===2)c.fov+=20*b;
-  if(i===3){c.pitch-=17*b;c.fov+=22*b}
-  if(i===4){c.pitch+=34*b;c.fov+=6*b}
-  return c}
-
-function scene(T){
-  const {i,l,u}=locate(T),cam=camera(i,l,u);
-  // one value per view, plus the window in which a given transition changes it
-  const tv=(v,w={})=>u?lerp(v[i],v[(i+1)%5],win(u,...(w[i]||[0,1]))):v[i];
-  const cut=tv([9.4,CUT,CUT,CUT,CUT],{0:[.1,.84],4:[.5,.95]});
-  const focus=tv([0,0,1,1,0],{1:[.25,.95],3:[0,.2]});
-  const room=[1,1,1,0,0],rf=tv(room,{2:[.2,.68],4:[.2,.55]}),rl=tv(room,{2:[.32,.92],4:[.12,.5]});
-  const st=[1,1,1,1,0],sf=tv(st,{3:[.18,.6],4:[.18,.45]}),sl=tv(st,{3:[.28,.8],4:[.1,.4]});
-  const site=tv([1,1,0,0,0],{1:[.1,.7],4:[.45,.75]}),plan=i===4&&u?win(u,.35,.5)*(1-win(u,.6,.8)):tv([0,1,1,0,0],{0:[.6,1],2:[.1,.5]});
-  const lift=tv([0,0,0,0,LIFT],{3:[.3,.8],4:[.08,.42]});
-  const I=(g,fill,line,off)=>({g:groups[g],fill,line,off}),items=[I('site',site,site)];
-  for(const g of ['base','walls','glass','furniture'])items.push(I(g,rf,rl));
-  // the slab dissolves while the cut passes the upper floor, so the rooms below never pop in
-  const sl2=win(cut,4.2,7);if(cut>4.2)items.push(I('slab',sl2,sl2),I('upper',1,1),I('roof',1,1));
-  items.push(I('kitchen',rf,rl),I('island',rf,rl),I('plan',0,plan),I('deck',sf,sl),I('heroGrate',sf,sl));
-  const ex=[0,1,2,3,4].map(k=>explodeAmt*tv([0,0,0,0,1],{3:[.5+.03*(4-k),.88+.03*(4-k)],4:[.02*k,.28+.02*k]}));
-  PARTS.forEach((g,k)=>items.push(I(g,1,1,[0,lift+SPREAD[k]*ex[k],0])));
-  const passes=[[cam,items,{cut,focus}]],stove=['deck','heroGrate',...PARTS].map(g=>I(g,1,1)),ins={};
-  // stove sheet: three real orthographic cameras that unfold out of the overhead shot
-  const out=i===3&&u?1-win(u,0,.3):1;
-  if((i===2&&u)||(i===3&&out>.002)){
-    const v=i===2?u:1,t0=[SX,1.5,SZ],K=VIEWS[2],p=project(K,t0),q1=win(v,.02,.62),q2=win(v,.32,.78),q3=win(v,.46,.86),t2=win(v,.46,.92),t3=win(v,.6,1);
-    const top={t:t0,yaw:0,pitch:90,fov:0,vh:Math.exp(lerp(Math.log(K.vh),Math.log(2.15),q1)),ox:lerp(p[0]-W/2,-372,q1),oy:lerp(p[1]-H/2,-95,q1)};
-    const front={...top,ax:null,pitch:lerp(90,0,t2),oy:lerp(top.oy,135,q2)};
-    const side={...front,ax:null,yaw:lerp(0,90,t3),ox:lerp(front.ox,-108,q3)};
-    Object.assign(ins,{top,front,side});
-    if(q3>0)passes.push([side,stove,{alpha:out}]);if(q2>0)passes.push([front,stove,{alpha:out}]);passes.push([top,stove,{alpha:out}])}
-  // section A-A: a copy of the burner that turns to face us and is sliced open
-  const so=i===4&&u?1-win(u,0,.22):1,s=i===3&&u?win(u,.46,.96):i===4?1:0;
-  if(s>0&&so>.002){const t0=[HB[0],DY-.008,HB[2]],p=project(cam,[t0[0],t0[1]+lift,t0[2]]);
-    const c={t:t0,yaw:i===4?135:lerp(cam.yaw,135,s),pitch:lerp(cam.pitch,0,s),fov:lerp(cam.fov,0,s),vh:Math.exp(lerp(Math.log(cam.vh),Math.log(.285),s)),ox:lerp(p[0]-W/2,322,s),oy:lerp(p[1]-H/2,22,s)};
-    ins.sec=c;passes.push([c,PARTS.map(g=>I(g,1,1)),{alpha:so,vcut:i===4?0:lerp(.08,0,win(u,.62,.98))}])}
-  return {i,l,u,cam,passes,ins,cut,lift,ex}}
-
-// ---------- sheet and annotations (2D, always sharp) ----------
-const x=stage.getContext('2d'),MONO='ui-monospace,Consolas,Menlo,monospace';
-const paper=document.createElement('canvas');paper.width=1920;paper.height=1080;{const p=paper.getContext('2d');p.scale(1.6,1.6);
-  const g=p.createRadialGradient(W/2,H*.42,0,W/2,H*.42,700);g.addColorStop(0,'#113a78');g.addColorStop(.58,'#0a2550');g.addColorStop(1,'#061938');p.fillStyle=g;p.fillRect(0,0,W,H);
-  for(const [s,a] of [[15,.05],[75,.11]]){p.strokeStyle=`rgba(155,199,255,${a})`;p.lineWidth=.7;p.beginPath();for(let i=s;i<W;i+=s){p.moveTo(i,0);p.lineTo(i,H)}for(let i=s;i<H;i+=s){p.moveTo(0,i);p.lineTo(W,i)}p.stroke()}}
-const txt=(s,X,Y,o={})=>{x.font=`${o.b?600:400} ${o.z||12}px ${MONO}`;x.textAlign=o.al||'left';x.fillStyle=o.c||'#e8f3ff';x.fillText(s,X,Y)};
-const seg=(p,q,d=1)=>{x.beginPath();x.moveTo(...p);x.lineTo(lerp(p[0],q[0],d),lerp(p[1],q[1],d));x.stroke()};
-const down=(p,b)=>[p[0],p[1]+b];
-// dimension between two 3D points; off = distance from them, lo = label distance from the line (pixels)
-function dim(c,a,b,label,k,off=0,lo=-11){if(k<=0)return;const p=project(c,a),q=project(c,b),l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,n=[-(q[1]-p[1])/l,(q[0]-p[0])/l],P=[p[0]+n[0]*off,p[1]+n[1]*off],Q=[q[0]+n[0]*off,q[1]+n[1]*off];
-  x.save();x.globalAlpha*=clamp(k*2);x.strokeStyle='rgba(190,220,255,.45)';x.lineWidth=.8;
-  if(off){const e=off+Math.sign(off)*4,s=Math.sign(off)*5;for(const v of [p,q])seg([v[0]+n[0]*s,v[1]+n[1]*s],[v[0]+n[0]*e,v[1]+n[1]*e])}
-  x.strokeStyle='#cfe6ff';x.lineWidth=1;const M=[(P[0]+Q[0])/2,(P[1]+Q[1])/2];seg(M,P,k);seg(M,Q,k);
-  if(k>.6){x.globalAlpha*=(k-.6)/.4;x.lineWidth=1.4;for(const e of [P,Q])seg([e[0]-4,e[1]+4],[e[0]+4,e[1]-4]);
-    const w=label.length*7.2+10,mx=M[0]+n[0]*lo,my=M[1]+n[1]*lo;x.fillStyle='rgba(8,32,71,.85)';x.fillRect(mx-w/2,my-9,w,16);txt(label,mx,my+3,{al:'center',c:'#dceeff'})}x.restore()}
-function call(c,p,lx,ly,label,k,al='left'){if(k<=0)return;const q=project(c,p),d=al==='left'?1:-1,e=[lx+d*18,ly],L1=Math.hypot(lx-q[0],ly-q[1]),r=k*(L1+18);
-  x.save();x.globalAlpha*=clamp(k*2);x.fillStyle='#fff';x.beginPath();x.arc(q[0],q[1],2.8,0,7);x.fill();x.strokeStyle='#d6eaff';x.lineWidth=1;seg(q,[lx,ly],clamp(r/L1));if(r>L1)seg([lx,ly],e,(r-L1)/18);
-  if(k>.6){x.globalAlpha*=(k-.6)/.4;const w=label.length*7.2+6;x.fillStyle='rgba(8,32,71,.6)';x.fillRect(al==='left'?e[0]+3:e[0]-w-3,ly-9,w,18);txt(label,e[0]+d*6,ly+4,{al})}x.restore()}
-function target(c,pts,k,T){if(k<=0)return;x.save();x.globalAlpha*=k*(.6+.35*Math.sin(T*3.4));x.strokeStyle='#fff';x.lineWidth=1.6;x.setLineDash([8,5]);x.beginPath();pts.forEach((p,i)=>{const q=project(c,p);i?x.lineTo(...q):x.moveTo(...q)});x.closePath();x.stroke();x.restore()}
-function tag(c,p,s,k){if(k<=0)return;const q=project(c,p);x.save();x.globalAlpha*=k;const w=s.length*7.2+8;x.fillStyle='rgba(8,32,71,.62)';x.fillRect(q[0]-w/2,q[1]-10,w,17);txt(s,q[0],q[1]+3,{al:'center',c:'#cfe5ff'});x.restore()}
-function head(s,X,Y,k,o){x.save();x.globalAlpha*=k;txt(s,X,Y,o);x.restore()}
-const circ=(c,r,y,n=48)=>Array.from({length:n},(_,i)=>[c[0]+r*Math.cos(i/n*TAU),y,c[2]+r*Math.sin(i/n*TAU)]);
-const NOTES=[
- (S,k)=>{const c=S.cam;dim(c,[0,0,19],[24,0,19],'24.0 m',k,0,14);dim(c,[27,0,0],[27,0,13.5],'13.5 m',k,0,-14);dim(c,[24.5,0,-1.2],[24.5,8.8,-1.2],'8.8 m',k,0,28);
-   call(c,[9.2,8.8,5.6],735,92,'ROOF SKYLIGHT',k);call(c,[18.4,6.4,12.45],785,582,'VERTICAL LOUVERS',k);call(c,[6.5,.13,16],215,505,'REFLECTION POOL',k,'right');call(c,[2.2,5.2,14.03],235,235,'GLASS BALCONY',k,'right')},
- (S,k,T)=>{const c=S.cam;target(c,[[4,FL,.4],[12,FL,.4],[12,FL,7],[4,FL,7]],k,T);
-   dim(c,[0,FL,0],[24,FL,0],'24.0 m',k,-24,-11);dim(c,[0,FL,0],[0,FL,13.5],'13.5 m',k,26,30);
-   for(const [s,X,Z] of [['STUDY',1.95,2.9],['KITCHEN',8,6.2],['DINING',14.05,4.9],['LIVING',8.1,10.3],['BEDROOM',18.1,4.8],['BATH',22,5.2],['GARAGE',20,12.6],['HALL',15.1,8],['POOL DECK',7.3,16]])tag(c,[X,FL,Z],s,k)},
- (S,k,T)=>{const c=S.cam;target(c,[[6.82,1.52,3.82],[7.88,1.52,3.82],[7.88,1.52,4.5],[6.82,1.52,4.5]],k,T);
-   dim(c,[4,FL,.4],[12,FL,.4],'8.00 m',k,-42,-11);dim(c,[4,FL,.4],[4,FL,7],'6.60 m',k,44,32);dim(c,[6.4,1.52,3.46],[9.6,1.52,3.46],'3.20 m ISLAND',k,-18,-11);dim(c,[9.6,1.52,3.46],[9.6,1.52,4.86],'1.40 m',k,-18,-34);
-   if(k>.5){x.save();x.globalAlpha*=(k-.5)*1.1;x.strokeStyle='#9bc7ff';x.setLineDash([5,5]);x.beginPath();[[7.7,1.5,.75],[11.2,1.5,1.2],[7.35,1.5,4.1]].forEach((p,i)=>{const q=project(c,p);i?x.lineTo(...q):x.moveTo(...q)});x.closePath();x.stroke();x.restore()}
-   tag(c,[11.62,CUT,.85],'FRIDGE',k);tag(c,[11.62,CUT,1.72],'FREEZER',k);tag(c,[11.65,CUT,3],'PANTRY',k);
-   call(c,[7.8,DY,4.3],905,440,'4-BURNER STOVE TOP',k);call(c,[7.2,1.4,.75],215,215,'DOUBLE SINK',k,'right');call(c,[4.3,1.52,3.6],215,400,'PREP ZONE',k,'right')},
- (S,k,T)=>{const c=S.cam,{top,front,side}=S.ins;if(!top)return;
-   x.save();x.globalAlpha*=k;x.strokeStyle='rgba(155,199,255,.5)';x.setLineDash([6,5]);x.lineWidth=.9;
-   for(const X of [6.9,7.8])seg(project(top,[X,1.5,4.42]),project(front,[X,DY,4.42]),k);for(const y of [DY,1.417])seg(project(front,[7.8,y,4.42]),project(side,[7.8,y,4.42]),k);
-   seg([600,105],[600,590],k);x.restore();
-   const b={c:'#b8d9ff'},t=project(top,[6.9,0,3.9]),f=project(front,[6.9,1.417,0]),d=project(side,[0,1.417,4.42]);
-   head('TOP VIEW',t[0],t[1]-42,k,b);head('FRONT',f[0],f[1]+34,k,b);head('SIDE',d[0],d[1]+50,k,b);
-   dim(top,[6.9,DY,3.9],[7.8,DY,3.9],'900 mm',k,-18,-10);dim(top,[6.9,DY,3.9],[6.9,DY,4.42],'520 mm',k,26,0);dim(front,[6.9,DY,4.42],[6.9,1.417,4.42],'118',k,26,0);dim(side,[7.8,1.417,4.42],[7.8,1.417,3.9],'520 mm',k,16,14);
-   target(c,circ(HB,.112,DY+.043),k,T);
-   call(c,[HB[0]+.03,DY+.029,HB[2]-.02],1010,215,'POWER BURNER',k);call(c,[7.41,DY+.02,4.378],800,545,'CONTROL KNOBS (x4)',k,'right');head('ISOMETRIC ASSEMBLY',885,118,k,{al:'center',b:1,z:13})},
- (S,k,T)=>{const c=S.cam,s=S.ins.sec,y=j=>DY+S.lift+SPREAD[j]*S.ex[j],R=axes(c).R,at=(r,j,h)=>[HB[0]+R[0]*r,y(j)+h,HB[2]+R[2]*r];
-   x.save();x.globalAlpha*=k;x.strokeStyle='rgba(155,199,255,.55)';x.setLineDash([12,4,3,4]);const a=project(c,at(0,4,.029)),z=project(c,at(0,0,-.05));seg(a,down(a,-34),k);seg(z,down(z,24),k);x.restore();
-   call(c,at(-.058,4,.024),200,158,'01 BURNER CAP',k,'right');call(c,at(.056,3,.013),565,236,'02 FLAME SPREADER',k);call(c,at(-.037,2,0),200,325,'03 VENTURI COLLAR',k,'right');call(c,at(.073,1,-.005),565,398,'04 IGNITION ELECTRODE',k);call(c,at(.061,0,-.009),565,493,'05 ORIFICE BASE',k);
-   if(!s)return;const r=axes(s).R,q=(d,h)=>project(s,[HB[0]+r[0]*d,DY+h,HB[2]+r[2]*d]);
-   head('CROSS-SECTION A-A',922,150,k,{al:'center',b:1,z:13});head('GAS AND AIR MIXING, PORT FLOW',922,170,k,{al:'center',c:'#9bc7ff'});
-   x.save();x.globalAlpha*=k;x.strokeStyle='#fff';x.lineWidth=1.9;x.lineJoin='round';x.setLineDash([9,6]);x.lineDashOffset=-T*26;
-   for(const d of [1,-1]){x.beginPath();[[.0035,-.021],[.005,-.009],[.008,.004],[.010,.0135],[.020,.0145],[.037,.0145],[.060,.0145],[.068,.021],[.071,.031]].forEach((p,i)=>{const v=q(p[0]*d,p[1]);i?x.lineTo(...v):x.moveTo(...v)});x.stroke();
-     const e=q(.071*d,.031);x.save();x.setLineDash([]);x.beginPath();x.moveTo(e[0]-5,e[1]+8);x.lineTo(e[0],e[1]);x.lineTo(e[0]+5,e[1]+8);x.stroke();x.restore()}
-   x.beginPath();x.moveTo(...q(0,-.062));x.lineTo(...q(0,-.026));x.stroke();x.restore();
-   const b=q(0,-.066);head('GAS INLET',b[0],b[1]+16,k,{al:'center',c:'#cfe6ff'});
-   dim(s,[HB[0]-r[0]*.06,DY+.0245,HB[2]-r[2]*.06],[HB[0]+r[0]*.06,DY+.0245,HB[2]+r[2]*.06],'Ø120 mm',k,-52,-11)}];
-
-function sheet(S){
-  const {i,u,cam}=S,n=u>.5?(i+1)%5:i,V=VIEWS[n],c='#9bc7ff';
-  x.strokeStyle='rgba(207,230,255,.75)';x.lineWidth=1.4;x.strokeRect(14,14,W-28,H-28);x.strokeStyle='rgba(155,199,255,.4)';x.lineWidth=.8;x.strokeRect(20,20,W-40,H-40);
-  const pan=(X,Y,w,h)=>{x.fillStyle='rgba(8,32,71,.88)';x.fillRect(X,Y,w,h);x.strokeStyle='rgba(185,218,255,.6)';x.lineWidth=1;x.strokeRect(X,Y,w,h)};
-  pan(32,32,310,46);txt(V.code,44,51,{c});txt(V.title,44,69,{b:1,z:14});
-  const sc=u?Math.round(Math.exp(lerp(Math.log(VIEWS[i].n),Math.log(VIEWS[(i+1)%5].n),win(u,.05,1)))):V.n,z=VIEWS[0].vh/cam.vh;
-  pan(W-232,32,200,46);txt('SCALE',W-220,51,{c});txt('1 : '+sc,W-44,51,{al:'right'});txt(u?'LENS':'PROJ',W-220,69,{c});
-  txt(u?`FOV ${Math.round(cam.fov)}° PITCH ${Math.round(cam.pitch)}°`:V.proj,W-44,69,{al:'right'});
-  pan(W-232,H-78,200,46);txt('VIEW',W-220,H-59,{c});txt(`0${n+1} / 05`,W-220,H-41,{b:1,z:13});txt('ZOOM',W-44,H-59,{al:'right',c});txt(`${z<10?z.toFixed(1):Math.round(z)}×`,W-44,H-41,{al:'right',z:13});
-}
-// every frame depends only on T
-function render(T){
-  const S=scene(T);gl.viewport(0,0,1920,1080);gl.clearColor(0,0,0,0);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT);
-  for(const p of S.passes)pass(...p);
-  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.drawImage(paper,0,0);x.drawImage(glc,32,32,1856,1016,32,32,1856,1016);x.setTransform(1.6,0,0,1.6,0,0);
-  if(annOn){const {i,u}=S;if(!u)NOTES[i](S,1,T);else{if(u<.2){x.save();x.globalAlpha=1-u/.2;NOTES[i](S,1,T);x.restore()}if(u>.75)NOTES[(i+1)%5](S,ss((u-.75)/.25),T)}}
-  if(annOn)sheet(S);return S}
-
-
-return {render,locate,START,DW,TR,TOTAL,labels(on){annOn=on}};
-}
-/* The original "unpacking" animation (design/build-nest-animation.mjs): six woven
-   bands open into connections and weave back. Shapes are computed, so it stays small. */
-function animateMark(svg){
- const nest=[
-  [[170,143],[75,155],[112,213],[190,236],[218,247],[250,251],[280,251]],
-  [[310,143],[405,155],[368,213],[290,236],[262,247],[230,251],[200,251]],
-  [[104,183],[72,244],[146,281],[221,294],[255,300],[296,295],[321,284]],
-  [[376,183],[408,244],[334,281],[259,294],[225,300],[184,295],[159,284]],
-  [[117,267],[135,327],[222,346],[291,320],[327,306],[350,291],[363,267]],
-  [[147,286],[202,296],[269,266],[315,241],[337,229],[350,218],[360,207]]];
- const graph=[
-  [[64,240],[110,243],[120,190],[174,199],[300,95],[326,235],[416,237]],
-  [[64,240],[110,238],[121,290],[170,281],[275,355],[341,236],[416,237]],
-  [[174,199],[224,232],[237,225],[278,208],[337,177],[350,237],[416,237]],
-  [[170,281],[218,248],[237,255],[277,270],[330,303],[351,237],[416,237]],
-  [[170,281],[220,305],[238,264],[252,240],[260,223],[268,213],[278,208]],
-  [[174,199],[218,222],[236,248],[252,259],[261,265],[269,269],[277,270]]];
- const mix=(a,b,t)=>a+(b-a)*t,smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*t*(t*(t*6-15)+10)};
- function ribbon(points,width,taper){
-  const mid=[],n=20;
-  for(let s=0;s<2;s++)for(let i=s;i<=n;i++){const t=i/n,u=1-t,[a,b,c,d]=points.slice(s*3,s*3+4);
-   mid.push([0,1].map(k=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k]))}
-  const L=[],R=[],end=mid.length-1;
-  mid.forEach((p,i)=>{const a=mid[Math.max(0,i-1)],b=mid[Math.min(end,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,t=i/end,
-   w=width/2*(1-taper+taper*Math.min(1,.65+t*4,.65+(1-t)*4));L.push([p[0]-dy/l*w,p[1]+dx/l*w]);R.unshift([p[0]+dy/l*w,p[1]-dx/l*w])});
-  const f=p=>p[0].toFixed(1)+' '+p[1].toFixed(1);
-  const cap=(i,j)=>{const p=mid[i],q=mid[j],dx=p[0]-q[0],dy=p[1]-q[1],l=Math.hypot(dx,dy)||1,r=width*(1-.35*taper);return f([p[0]+dx/l*r,p[1]+dy/l*r])};
-  return 'M'+L.map(f).join('L')+'Q'+cap(end,end-1)+' '+f(R[0])+'L'+R.slice(1).map(f).join('L')+'Q'+cap(0,1)+' '+f(L[0])+'Z'
+/* Orthographic cutaway. Coordinates are shared by the elevation, plan and range. */
+function estate(canvas){
+ const ctx=canvas.getContext('2d',{alpha:true});
+ const ink='#173d39',deep='#123a35',edge='#3e6960',fine='#73978c',green='#00886b',sea='#40b79a',pale='#cceae0',glass='#accfc6',paper='#f7fbf7',cream='#fffef5',shade='#d2e7df',dark='#23534b',roof='#588d80',copper='#92c2ae';
+ const {sin,cos,PI,abs,max,min,exp,log}=Math, tau=2*PI;
+ const clamp=x=>max(0,min(1,x)),mix=(a,b,t)=>a+(b-a)*t;
+ function smooth(lo,hi,t){t=clamp((t-lo)/(hi-lo));return t*t*(3-2*t)}
+ let W,H,scale,X,Y,C,S,A,B,pen,pitch,yaw;
+ function size(){
+  const r=canvas.getBoundingClientRect(),dpr=min(2.5,max(1.5,devicePixelRatio));
+  W=r.width;H=r.height;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineJoin='round';ctx.lineCap='round';
  }
- const bands=nest.map(()=>svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg','path')));
- function frame(p){const s=smooth(p);bands.forEach((band,i)=>band.setAttribute('d',ribbon(nest[i].map((q,j)=>{const late=j*.008,t=smooth((p-late)/(1-late));return [mix(q[0],graph[i][j][0],t),mix(q[1],graph[i][j][1],t)]}),mix(i<2?20:18,13,s),1-s)))}
- // 16 seconds: rest, unpack, stay open, weave back
- const pose=t=>t<.1?0:t<.42?(t-.1)/.32:t<.6?1:t<.92?1-(t-.6)/.32:0;
- const still=matchMedia('(prefers-reduced-motion: reduce)');
- let seen=true,id=0,last=-1;
- const tick=now=>{const p=pose(now/16000%1);if(p!==last)frame(last=p);id=seen&&!still.matches?requestAnimationFrame(tick):0};
- const wake=()=>{if(still.matches)frame(last=0);else if(seen&&!id)id=requestAnimationFrame(tick)};
- new IntersectionObserver(([e])=>{seen=e.isIntersecting;wake()}).observe(svg);
- still.addEventListener('change',wake);frame(0);wake()
+ function screen(x,y,z=0){return [X+scale*(x*C-y*S),Y+scale*((y*C+x*S)*A-z*B)]}
+ function path(a,fill=null,stroke=ink,w=1,close=true){
+  ctx.beginPath();
+  for(let i=0;i<a.length;i++){
+   const [x,y,z=0]=a[i],u=X+scale*(x*C-y*S),v=Y+scale*((y*C+x*S)*A-z*B);
+   if(i)ctx.lineTo(u,v);else ctx.moveTo(u,v)
+  }
+  if(close)ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill()}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=max(.28,pen*w);ctx.stroke()}
+ }
+ function line(a,color=edge,w=.7){path(a,null,color,w,false)}
+ function flat(x,y,z,l,d,f=paper,st=ink,w=1){path([[x,y,z],[x+l,y,z],[x+l,y+d,z],[x,y+d,z]],f,st,w)}
+ function face(x,y,z,l,h,f=paper,st=ink,w=1){path([[x,y,z],[x+l,y,z],[x+l,y,z+h],[x,y,z+h]],f,st,w)}
+ function side(x,y,z,d,h,f=shade,st=ink,w=1){path([[x,y,z],[x,y+d,z],[x,y+d,z+h],[x,y,z+h]],f,st,w)}
+ function box(x,y,z,l,d,h,f=cream,top=paper,right=shade,st=ink,w=1){
+  if(B>.002&&h>.0001){
+   side(x+(S<0?0:l),y,z,d,h,right,st,w);
+   face(x,y+d,z,l,h,f,st,w)
+  }
+  if(A>.002)flat(x,y,z+h,l,d,top,st,w)
+ }
+ function disk(x,y,z,r,f=paper,st=ink,w=1,ry=r){
+  let [u,v]=screen(x,y,z);
+  ctx.beginPath();ctx.ellipse(u,v,r*scale,max(.01,ry*scale*A),0,0,tau);
+  if(f){ctx.fillStyle=f;ctx.fill()}if(st){ctx.strokeStyle=st;ctx.lineWidth=max(.3,w*pen);ctx.stroke()}
+ }
+ function post(x,y,z,h,r,f=cream){
+  face(x-r,y,z,r*2,h,f,edge,.7);disk(x,y,z+h,r,f,edge,.7)
+ }
+ function stone(x,y,w,z,h){
+  for(let j=0;j<h-.08;j+=.39){
+   line([[x,y,z+j],[x+w,y,z+j]],'#8eb1a5',.38);
+   for(let i=(Math.round(j/.39)%2)*.48;i<w-.12;i+=.96)line([[x+i,y,z+j],[x+i,y,z+min(h,j+.39)]],'#a6bfb6',.35)
+  }
+ }
+ function windowAt(x,y,z,w,h,arch=false,panes=2){
+  const a=x-w/2;
+  face(a-.11,y,z-.1,w+.22,h+.22,cream,edge,.9);
+  face(a,y,z,w,h,dark,ink,.85);
+  for(let i=0;i<panes;i++){
+   const u=a+i*w/panes+.057,b=w/panes-.114;
+   face(u,y,z+.09,b,h-.17,glass,ink,.55);
+   face(u,y,z+h*.58,b,h*.37,'#7faea2',null);
+   line([[u+b*.5,y,z+.08],[u+b*.5,y,z+h-.07]],cream,.85);
+   for(let j=1;j<=3;j++)line([[u,y,z+h*j/4],[u+b,y,z+h*j/4]],paper,.9);
+   line([[u,y,z+.1],[u,y,z+h-.07],[u+b,y,z+h-.07]],ink,.8)
+  }
+  if(arch){
+   for(const [r,f] of [[w/2+.105,cream],[w/2,dark],[w/2-.084,glass]]){
+    let a=[];for(let i=0;i<=20;i++)a.push([x+r*cos(i*PI/20),y,z+h+r*sin(i*PI/20)]);
+    path(a,f,ink,.8)
+   }
+   for(let i=1;i<=5;i++)line([[x,y,z+h],[x+(.5*w-.06)*cos(i*PI/6),y,z+h+(.5*w-.06)*sin(i*PI/6)]],paper,.85)
+  }else{
+   box(a-.22,y,z+h+.1,w+.44,.12,.11,cream,paper,shade,edge,.72);
+   face(a-.11,y,z+h-.05,w+.22,.095,shade,edge,.5)
+  }
+  box(a-.22,y,z-.19,w+.44,.19,.135,paper,cream,shade,ink,.76)
+ }
+ function chimney(x,y,z,h){
+  box(x,y,z,1,.85,h,shade,cream,glass);
+  stone(x,y+.85,1,z,h);
+  box(x-.08,y-.08,z+h-.24,1.16,1.01,.12);
+  box(x-.12,y-.12,z+h,1.24,1.09,.15);
+  for(let i=0;i<2;i++){
+   post(x+.27+.46*i,y+.43,z+h+.15,.49,.145,shade);
+   post(x+.27+.46*i,y+.43,z+h+.58,.12,.19,paper);
+   disk(x+.27+.46*i,y+.43,z+h+.72,.125,ink)
+  }
+ }
+ function finial(x,y,z,h){
+  line([[x,y,z],[x,y,z+h]],ink,1.25);
+  post(x,y,z,.25,.08,cream);disk(x,y,z+h*.6,.093,ink,null,1,.093/max(.1,A));
+  line([[x-.14,y,z+h*.44],[x+.14,y,z+h*.44]],ink,.8)
+ }
+ function baluster(x,y,z,w){
+  for(let i=.12;i<w;i+=.18)line([[x+i,y,z],[x+i,y,z+.65]],edge,.85);
+  face(x,y,z+.04,w,.085,cream);face(x,y,z+.6,w,.1,cream)
+ }
+ function gable(x,y,w,h,r,back){
+  let m=x+w/2;
+  box(x,back,0,w,y-back,h,cream,shade,shade);
+  for(let j=0;j<4;j++) {
+   const u=back+(j+.52)*(y-back)/4;
+   for(const z of [1,4.5]){
+    side(x+w,u-.5,z,1,1.96,glass,edge,.85);
+    line([[x+w,u,z],[x+w,u,z+1.96]],ink,.6);
+    line([[x+w,u-.5,z+.98],[x+w,u+.5,z+.98]],edge,.6);
+   }
+  }
+  for(let j=0;j<17;j++)line([[x,y,.52+j*.39],[x+w,y,.52+j*.39]],'#a0bcb1',.32);
+  for(const u of [x,x+w-.38])for(let j=0;j<18;j++)face(u,y,j*.39,.38,.39,shade,fine,.4);
+  box(x-.1,y,0,w+.2,.1,.44,shade,cream,glass);
+  box(x-.1,y,3.79,w+.2,.1,.14,paper,cream,glass);
+  path([[x,y,h],[m,y,h+r],[x+w,y,h]],paper);
+  for(let j=.25;j<r;j+=.21){
+   const t=j/r;
+   line([[x+t*w/2,y,h+j],[x+w-t*w/2,y,h+j]],fine,.46)
+  }
+  for(const s of [-1,1]){
+   const end=m+s*(w/2+.43),z=h-.23;
+   path([[m,back,h+r],[m,y+.46,h+r],[end,y+.46,z],[end,back,z]],s===1?roof:copper);
+   for(let i=.3;i<y-back;i+=.3)line([[m,back+i,h+r],[end,back+i,z]],dark,.43);
+   for(let t=.08;t<1;t+=.08)line([[mix(m,end,t),back,mix(h+r,z,t)],[mix(m,end,t),y+.46,mix(h+r,z,t)]],dark,.45);
+   path([[m,y+.47,h+r],[end,y+.47,z],[end,y+.47,z+.25],[m,y+.47,h+r+.25]],cream,ink,1.1);
+   line([[m,y+.46,h+r-.22],[m+s*(w/2),y+.46,h-.17]],dark,.95);
+   for(let i=1;i<8;i++) {
+    const u=m+s*i*.38;
+    line([[u,y+.46,h+r-.18-(r+.23)*i*.38/(w/2+.43)],[u,y+.46,h+r-.18-(r+.23)*i*.38/(w/2+.43)-.23]],edge,1.05)
+   }
+  }
+  finial(m,y+.46,h+r+.2,1);
+  windowAt(m,y,h+.48,.88,.75,true,1);
+  windowAt(m,y,4.55,2.55,2.05,false,3);
+  windowAt(m,y,1.15,2.55,2.08,false,3)
+ }
+ function roofFront(x,y,w,z,d,h){
+  path([[x,y,z],[x+w,y,z],[x+w,y-d,z+h],[x,y-d,z+h]],roof);
+  for(let i=1;i<18;i++)line([[x,y-d*i/18,z+h*i/18],[x+w,y-d*i/18,z+h*i/18]],dark,.51);
+  for(let i=.32;i<w;i+=.46)line([[x+i,y,z],[x+i,y-d,z+h]],dark,.42);
+  box(x,y-d-.06,z+h,w,.12,.11,copper,cream,glass)
+ }
+ function dormer(x,y,z){
+  face(x-.8,y,z,1.6,1.22,paper);
+  side(x+.8,y-1.46,z,1.46,1.22,shade);
+  path([[x-.97,y,z+1.14],[x,y,z+2.04],[x+.97,y,z+1.14]],cream);
+  path([[x,y,z+2.04],[x+.97,y,z+1.14],[x+.97,y-2,z+1.14],[x,y-2,z+2.04]],dark);
+  line([[x-.98,y,z+1.13],[x,y,z+2.04],[x+.98,y,z+1.13]],ink,1.5);
+  windowAt(x,y,z+.14,.85,.69,true,1)
+ }
+ function tower(){
+  const x=-12.15,y=6,w=4.8,h=10.25,m=x+w/2,cy=y-w/2;
+  box(x,y-w,0,w,w,h,cream,shade,shade);
+  for(let j=1;j<27;j++)line([[x,y,j*.37],[x+w,y,j*.37]],'#a5bbaf',.38);
+  for(const v of [.25,3.83,7.18,9.91]){
+   box(x-.13,y,v,w+.26,.13,.18,paper,cream,shade)
+  }
+  for(const u of [m-.81,m+.81]){
+   windowAt(u,y,7.78,1.08,1.28,true,1);
+   windowAt(u,y,4.56,1.04,1.9,true,1)
+  }
+  windowAt(m,y,1.05,1.65,2.05,true);
+  for(let i=0;i<10;i++)box(x+.12+i*.49,y,9.78,.16,.26,.28,shade,cream,glass,edge,.6);
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  for(let i=0;i<4;i++){
+   const [a,b]=corners[i],[c,d]=corners[(i+1)%4],p=[m+a*2.86,cy+b*2.86,h],q=[m+c*2.86,cy+d*2.86,h],tip=[m,cy,h+3.24];
+   path([p,q,tip],i===1?dark:roof);
+   for(let j=1;j<=12;j++)line([p.map((e,k)=>mix(e,q[k],j/13)),tip],i===1?fine:dark,.6);
+   for(let j=1;j<=9;j++)line([p.map((e,k)=>mix(e,tip[k],j/10)),q.map((e,k)=>mix(e,tip[k],j/10))],edge,.6)
+  }
+  face(x-.43,y+.43,h-.15,w+.86,.14,cream);
+  finial(m,cy,h+3.21,1.25)
+ }
+ function bay(x,y){
+  for(let level=0;level<2;level++){
+   const z=.46+level*3.45;
+   box(x-2,y,z,4,1.19,3.41,paper,shade,shade);
+   for(let i=-1;i<=1;i++)windowAt(x+i*1.22,y+1.2,z+.57,.98,2.1,false,1);
+   box(x-2.15,y+1.2,z+.18,4.3,.11,.15,shade);
+   box(x-2.15,y+1.2,z+3.19,4.3,.11,.15,shade);
+  }
+  roofFront(x-2.25,y+1.46,4.5,7.25,1.48,.66)
+ }
+ function porch(){
+  
+  box(-6.58,3,0,8.2,3.38,.52,shade,cream,glass);
+  for(let i=0;i<4;i++)box(-4.45,6.39,0,4,1.62-i*.39,.13*(i+1),shade,cream,glass);
+  for(let i=0;i<4;i++){
+   let x=-6.3+i*2.55;
+   post(x,6,.55,2.82,.13);post(x,6,.55,.44,.22,shade);post(x,6,3.11,.26,.23,shade);
+   for(let s of [-1,1])line([[x,6,2.75],[x+s*.55,6,3.38]],edge,1);
+  }
+  for(const x of [-6.3,-1.2])baluster(x,6,.53,2.55);
+  box(-6.86,3,3.34,8.72,3.65,.21);
+  roofFront(-6.91,6.77,8.82,3.55,3.68,.92);
+  path([[-4.26,6.8,3.62],[-2.45,6.8,4.81],[-.64,6.8,3.62]],cream);
+  line([[-4,6.8,3.67],[-2.45,6.8,4.64],[-.9,6.8,3.67]],edge,1.1)
+ }
+ function facade(){
+  box(9,-4.5,0,12,8.5,3.8,cream,shade,shade);
+  for(let i=0;i<10;i++)line([[10,4,i*.36],[21,4,i*.36]],fine,.4);
+  for(const u of [12.7,15.65,18.65])windowAt(u,4,1.01,1.53,1.94,true);
+  box(9,4,3.52,12.2,.2,.22,shade,cream,glass);
+  path([[21.4,4.4,3.82],[21.4,-4.78,3.82],[21.4,-.2,5.9]],shade);
+  roofFront(9,4.4,12.4,3.82,4.6,2.08);
+  chimney(19.45,-1.5,4.95,1.95);
+  box(-17,-6,0,26,9.24,7.32,shade,cream,glass);
+  stone(-8,3.24,11,0,7.32);
+  for(let i=-1;i<=1;i++){
+   windowAt(-2.5+i*3.05,3.24,4.95,1.51,1.7,true);
+   windowAt(-2.5+i*3.05,3.24,.83,1.65,2.04,true);
+  }
+  face(-3.42,3.25,.52,1.84,2.56,dark);
+  for(let j=0;j<2;j++)for(const k of [0,1])face(-3.33+j*.86,3.25,.62+k*1.18,.72,1.05,k?glass:roof,cream,.85);
+  roofFront(-17.2,3.76,26.8,7.3,5.21,3.15);
+  box(-17.2,3.34,7.14,26.7,.43,.21);
+  for(const x of [-5.25,-2.45,.4])dormer(x,2.5,7.96);
+  for(const x of [-15.9,-1.58,6.98])chimney(x,-2,9.22,2.31);
+  gable(-19.9,5.25,7.9,7.25,2.86,-5.85);
+  gable(2,5.25,8.1,7.25,2.86,-5.9);
+  bay(6,5.25);tower();porch()
+ }
+ // Garden silhouettes are procedural so the estate stays crisp when zoomed.
+ function tree(x,y,h,r,n){
+  disk(x,y,.015,r*1.46,'#c3ddd3',null,1,r*.92);
+  post(x,y,0,h*.41,.056,edge);
+  const pts=[];
+  for(let i=0;i<55;i++){
+   const a=i*tau/55,v=cos(a),j=1+.09*sin(i*4+n)+.06*sin(i*2.2);
+   pts.push([x+r*sin(a)*j*(1-.38*v),y,h*(.575+.41*v*j)])
+  }
+  path(pts,n%2?'#c0dfcc':'#a8cfbc',edge,.78);
+  line([[x,y,.11],[x,y,h*.91]],edge,.82);
+  for(let i=0;i<18;i++){
+   let v=i/18,s=i%2?1:-1,l=r*(1-v*.84);
+   line([[x,y,h*(.27+.54*v)],[x+s*l*.51,y,h*(.31+.55*v)],[x+s*l*.84,y,h*(.37+.56*v)]],edge,.56);
+  }
+ }
+ function garden(){
+  for(const [x,y,h,r,n] of [[-23,-3,5.5,1.33,0],[-21.47,-1.5,7.2,.96,1],[-19.8,-3,4.2,1.43,2],[22.8,-2,6.1,1.07,1],[24.15,-.3,3.86,1.03,0],[21.56,1.74,4.15,.8,2]])tree(x,y,h,r,n);
+  flat(-4.52,6,0,4.09,5.8,'#eff5eb',fine,.6);
+  for(let i=0;i<7;i++)line([[-4.52,7+i*.7,0],[-.43,7+i*.7,0]],fine,.45);
+  for(const x of [-5.04,.04])flat(x,7.3,0,.26,4.5,pale,fine,.5);
+ }
+ function hedge(){
+  for(const [x,y,w] of [[-21,5.7,7.4],[-10,6.9,3.95],[.6,7.15,3.45],[8.42,5.53,2.12],[11.21,4.5,10.15]]){
+   for(let i=0;i<w;i+=.52)tree(x+i,y+sin(i*3.4)*.17,.75+.6*(.5+.5*cos(i*4)),.47,i*4|0)
+  }
+  for(const [x,y,h] of [[-20.23,5.4,4.1],[-12.63,5.5,3.02],[-6.86,6.56,2.6],[1.9,6.52,2.5],[10.08,5.24,3.36]])tree(x,y,h,.63,1)
+ }
+ function wall(x,y,w,d,h=.72){
+  box(x,y,0,w,d,h,glass,deep,copper,ink,.8)
+ }
+ function couch(x,y,w){
+  box(x,y,0,w,1.48,.45,glass,copper,glass);
+  box(x,y,.42,w,.31,.37,shade,glass,glass);
+  for(let i=0;i<3;i++)box(x+.25+i*(w-.5)/3,y+.35,.43,(w-.5)/3-.03,1.06,.18,pale,pale,glass,edge,.72);
+  for(const a of [x,x+w-.23])box(a,y,0,.23,1.45,.67,glass,shade,glass,edge,.7)
+ }
+ function rug(x,y,w,d){
+  flat(x,y,.02,w,d,'#dfece3',fine,.75);
+  flat(x+.16,y+.16,.03,w-.32,d-.32,null,fine,.65);
+  for(let i=.32;i<w-.25;i+=.34)line([[x+i,y,.03],[x+i,y-.14,.03]],fine,.53)
+ }
+ function plant(x,y,r){
+  disk(x,y,.35,r*.83,shade,edge);
+  for(let j=0;j<8;j++){
+   const t=j*tau/8,a=t+.49,b=t-.49;
+   path([[x,y,.43],[x+r*.58*cos(a),y+r*.58*sin(a),.57],[x+r*cos(t),y+r*sin(t),.66],[x+r*.54*cos(b),y+r*.54*sin(b),.57]],j%2?roof:copper,edge,.58)
+  }
+ }
+ function basePlan(){
+  const rooms=[[-20,-6,30,11.3],[-12.15,5.3,4.8,.7],[-6.6,5.3,8.2,1.05],[4,5.3,4.2,1.2]];
+  for(const [x,y,w,d] of rooms)flat(x,y,0,w,d,'#f4f6ed',edge,.64);
+  for(let i=-19.66;i<10;i+=.44)line([[i,-6,0],[i,5.3,0]],'#b4cdbf',.35);
+  for(let i=0;i<4;i++)flat(-4.45,6.38+i*.4,0,4,.4,shade,edge,.7);
+  for(let i=0;i<12;i++)flat(-5.8,-5.58+i*.29,.03,3.22,.29,i%2?paper:shade,edge,.6);
+  line([[-4.2,-5.61,.04],[-4.2,-2.14,.04]],edge,.87);
+  for(let i=0;i<7;i++)box(-19.6,-5.43+i*1.44,0,.78,1.38,.75,glass,shade,glass,edge,.75);
+  rug(-17.85,-3.84,6.87,7.3);
+  couch(-16.68,-3.26,4.16);couch(-16.68,1.64,4.16);
+  box(-15.96,-.94,.14,2.9,1.52,.32,shade,cream,glass,edge);
+  plant(-15.4,-.23,.37);plant(-9.63,-4.93,.73);plant(-18.42,4.12,.7);
+  rug(2.21,-4.36,6.44,8.53);
+  for(let i=0;i<4;i++)for(let j=0;j<2;j++)box(3.31+j*3.43,-2.54+i*1.42,0,.88,.92,.42,glass,glass,shade,edge,.7);
+  box(4.2,-2.97,.18,2.52,6.03,.57,shade,cream,shade,edge,.94);
+  for(let i=0;i<4;i++)for(let j=0;j<2;j++)disk(4.79+j*1.34,-2.08+i*1.41,.76,.29,paper,edge,.66);
+  plant(5.51,0,.38);plant(8.79,-4.75,.81);plant(8.79,4.16,.7);
+  rug(-5.4,.27,5.6,3.98);disk(-2.65,2.27,.58,1.31,cream);plant(-2.65,2.27,.57);
+  for(const [x,y,w,d] of [[-20,-6,30,.34],[-20,-6,.35,11.31],[-20,4.95,13.47,.35],[-6.64,4.95,.32,1.39],[-6.61,6.02,2.98,.31],[-1.35,6.02,2.96,.31],[1.34,4.95,.31,1.39],[1.6,4.95,8.39,.35],[-8.29,-6,.3,5.32],[-8.29,1.45,.3,3.8],[1.1,-6,.3,5.35],[1.1,1.5,.3,3.8],[-8.23,-1.9,5.94,.31],[9.7,-6,.3,1.6],[9.7,3.8,.3,1.36]])wall(x,y,w,d);
+  for(const x of [-17.48,-14.02,-6.96,-2.9,2.75,6.15])for(const y of [-5.98,4.98])flat(x,y,.735,2.28,.27,glass,edge,.66);
+  for(const x of [-8.14,1.24])door(x,-.67,2.12,x<0?-1:1)
+ }
+ function door(x,y,r,s){
+  const a=[];
+  for(let j=0;j<=24;j++)a.push([x+s*r*sin(j*PI/48),y+r*cos(j*PI/48),.18]);
+  line(a,fine,.8);line([[x,y,.19],[x+s*r,y,.19]],edge,1.4)
+ }
+ function kitchen(t){
+  flat(10,-4.5,.01,11,8.5,'#edf6ea',edge,1);
+  for(let i=0;i<17;i++)line([[10+i*.66,-4.5,.02],[10+i*.66,4,.02]],'#a6c6b9',.42);
+  for(let i=0;i<13;i++)line([[10,-4.5+i*.66,.02],[21,-4.5+i*.66,.02]],'#a6c6b9',.42);
+  for(const p of [[10,-4.5,11,.28],[20.72,-4.5,.28,8.5],[10,3.72,11,.28],[10,-4.5,.29,3.05],[10,.51,.29,3.49]])wall(...p);
+  for(const x of [11.1,16.99]){
+   flat(x,3.75,.73,2.85,.22,glass,edge,.8);
+   line([[x,3.86,.75],[x+2.85,3.86,.75]],cream,.7)
+  }
+  door(10.14,-1.44,1.95,1);
+  for(const [x,w] of [[10.35,3.78],[16.87,3.78]]){
+   box(x,-4.18,.03,w,1.56,.86,glass,shade,glass);
+   for(let i=0;i<3;i++)box(x+i*w/3,-4.18,.9,w/3-.03,1.62,.08,shade,cream,glass,edge,.74)
+  }
+  box(19.11,-2.52,.05,1.52,4.85,.84,glass,shade,glass);
+  box(19.04,-2.52,.9,1.62,4.87,.08,shade,cream,glass);
+  flat(19.26,-1.71,1,1.02,2.39,glass,edge);
+  flat(19.37,-1.61,1,.8,1.09,paper,edge,.72);disk(19.75,-1.02,1.03,.081,edge);
+  for(let j=0;j<9;j++)line([[19.43,-.337+j*.11,1.02],[20.1,-.337+j*.11,1.02]],edge,.74);
+  post(20.39,-1.01,1,.33,.068,edge);line([[20.39,-1.01,1.33],[19.97,-1.01,1.33]],dark,2.5);
+  box(12.9,-.27,.02,4.71,1.52,.92,shade,glass,glass);
+  box(12.75,-.4,.94,5,1.78,.1,cream,cream,shade);
+  flat(13.02,-.13,1.05,1.16,.97,shade,fine);
+  for(let i=0;i<3;i++)line([[13.21+i*.36,.02,1.06],[13.21+i*.36,.71,1.06]],fine,.63);
+  disk(16.76,.53,1.07,.49,paper);
+  for(let j=0;j<5;j++)disk(16.76+.22*cos(j*tau/5),.53+.22*sin(j*tau/5),1.13,.164,j%2?sea:copper,edge,.7);
+  for(let j=0;j<3;j++){let x=13.54+j*1.63;disk(x,1.98,.52,.41,shade);disk(x,1.98,.56,.34,cream,edge,.68)}
+  plant(11.09,2.9,.68);plant(19.87,-3.34,.45);
+  disk(12.11,-3.34,1,.47,paper,edge);disk(12.11,-3.34,1,.38,shade,edge,.76);
+  if(t>.4){
+   const f=smooth(.4,.95,t);
+   ctx.save();ctx.globalAlpha*=f;
+   for(const [label,x,y,xx,yy] of [['Prep island',15.28,.52,15.28,.52],['Sink',19.7,.17,18.6,2.9],['Range',15.5,-3.05,12.52,-1.52]]){
+    const [a,b]=screen(x,y,1.1),[u,v]=screen(xx,yy,1.1);
+    ctx.font='500 '+min(15,max(10,scale*.34))+'px "Segoe UI",Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    const w=ctx.measureText(label).width+12;
+    if(x!==xx){ctx.beginPath();ctx.strokeStyle=green;ctx.lineWidth=1;ctx.moveTo(a,b);ctx.lineTo(u,v);ctx.stroke()}
+    ctx.fillStyle=label==='Range'?green:cream;ctx.fillRect(u-w/2,v-10,w,20);ctx.fillStyle=label==='Range'?paper:ink;ctx.fillText(label,u,v)
+   }
+   ctx.restore()
+  }
+ }
+ // Two-plate cast-iron range, fitted into the north counter.
+ function range(detail){
+  const x=14.2,y=-4.13,l=2.6,d=1.43,v=y+d;
+  if(detail>.02){
+   for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+    const a=x+.14+i*2.32,b=y+.11+j*1.18;
+    box(a-.065,b,0,.13,.13,.2,dark,glass,ink);
+    box(a-.085,b-.02,0,.17,.17,.04,roof,shade,dark)
+   }
+  }
+  box(x,y,.17,l,d,.87,dark,roof,ink);
+  box(x-.03,y-.03,.14,l+.06,d+.06,.07,roof,glass,dark);
+  if(detail>.025){
+   for(let j=0;j<2;j++){
+    const u=x+.1+j*1.53;
+    face(u,v,.28,.87,.65,roof,cream,1.15);
+    face(u+.034,v,.314,.802,.582,dark,copper,.82);
+    face(u+.078,v,.36,.714,.49,deep,glass,.7);
+    for(let i=0;i<2;i++)for(let k=0;k<2;k++){
+     const cx=u+.107+i*.65,cz=.39+k*.419;
+     face(cx,v,.0+cz,.036,.036,cream,null)
+    }
+    box(u+.21,v,.735,.45,.065,.034,copper,cream,ink,edge,.75);
+    for(let i=0;i<2;i++)box(u+.1+i*.55,v,.253,.12,.035,.065,copper,cream,ink,edge,.65)
+   }
+   face(x+1.032,v,.28,.538,.65,glass,cream);
+   face(x+1.067,v,.312,.466,.231,deep);
+   face(x+1.067,v,.586,.466,.31,dark);
+   for(let i=0;i<6;i++)face(x+1.101+i*.071,v,.62,.038,.24,copper,glass,.35);
+   box(x+1.214,v,.412,.17,.06,.032,shade,cream);
+   for(let j=0;j<2;j++)side(x+l,y+.12,.26+j*.36,1.19,.31,dark,copper,.89)
+  }
+  box(x-.05,y-.05,1,l+.1,d+.1,.062,glass,roof,dark);
+  box(x-.036,y-.036,1.062,l+.072,d+.072,.034,dark,dark,ink);
+  flat(x+.026,y+.026,1.1,l-.052,d-.052,null,glass,.87);
+  for(const a of [x+.65,x+1.95]){
+   const b=y+.71;
+   disk(a,b,1.105,.531,deep,shade,1.2);
+   for(const r of [.465,.339,.228,.11])disk(a,b,1.118,r,roof,cream,.95);
+   disk(a,b,1.12,.052,dark,ink);
+   if(detail>.07)for(let i=0;i<30;i++){
+    const t=i*tau/30;
+    line([[a+.403*cos(t),b+.403*sin(t),1.12],[a+.445*cos(t),b+.445*sin(t),1.12]],ink,.8)
+   }
+  }
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++)disk(x+.098+2.4*i,y+.098+j*1.23,1.115,.029,glass);
+  if(detail>.33){
+   const rise=smooth(.33,.78,detail);
+   face(x,y,1.1,l,.19*rise,dark,ink);
+   face(x-.03,y,1.1+.179*rise,l+.06,.034,glass,ink)
+  }
+ }
+ function callout(label,x,y,z,offset,flip=false){
+  const [u,v]=screen(x,y,z),dir=flip?-1:1;
+  const small=W<650;
+  ctx.font=(small?'11':'13')+'px "Segoe UI",Arial';ctx.textAlign=flip?'right':'left';ctx.textBaseline='middle';
+  const tw=ctx.measureText(label).width;
+  let b=v+offset*scale,a=u+dir*min(scale*.94,W*.16);
+  b=max(14,min(H-12,b));
+  a=flip?max(tw+13,a):min(W-tw-13,a);
+  ctx.strokeStyle=green;ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(a,b);ctx.lineTo(a+dir*(tw+11),b);ctx.stroke();
+  ctx.fillStyle=green;ctx.beginPath();ctx.arc(u,v,3,0,tau);ctx.fill();
+  ctx.strokeStyle=paper;ctx.lineWidth=4;ctx.strokeText(label,a+dir*4,b-9);ctx.fillStyle=ink;ctx.fillText(label,a+dir*4,b-9)
+ }
+ function render(p){
+  if(!W||!H)return;
+  ctx.clearRect(0,0,W,H);
+  const t=smooth(.07,.96,p),k=smooth(1.09,1.95,p),r=smooth(2.1,2.98,p);
+  const close=smooth(2.49,3,p),up=smooth(.25,.83,p);
+  const home=min(W/52,H/19.6),plan=min(W/46,H/17.9),room=min(W/13.4,H/10.25),stove=min(W/4.58,H/2.9);
+  scale=exp(mix(mix(mix(log(home),log(plan),t),log(room),k),log(stove),r));
+  const portrait=clamp((H/W-.47)*2.3);
+  pitch=mix(.136+.17*portrait,PI/2,t)-.11*sin(k*PI)-1.06*close;
+  yaw=(.145+.25*portrait)*(1-t)+.17*sin(t*PI)-.095*sin(k*PI)+.288*close;
+  C=cos(yaw);S=sin(yaw);A=sin(pitch);B=cos(pitch);
+  pen=min(1.55,max(.56,scale/22));
+  
+  const cx=mix(.18,.45,t),cy=mix(1,.69,t),cz=6.14*(1-t)+.44*k+.27*r;
+  X=W*.5-scale*(cx*C-cy*S);Y=H*.5-scale*((cy*C+cx*S)*A-cz*B);
+  if(k>0||r>0){
+   const dx=(1-k)*plan*15.05,dy=-(1-k)*plan*.94;
+   X=W/2-scale*(15.5*C+.25*S)+dx*C-dy*S;
+   Y=H/2-scale*((15.5*S-.25*C)*A-cz*B)+(dy*C+dx*S)*A;
+   if(r>0){
+    X=W/2-scale*(15.5*C+3.42*S)+(1-r)*room*3.17*S;
+    Y=H/2-scale*((15.5*S-3.42*C)*A-cz*B)-(1-r)*room*3.17*C*A
+   }
+  }
+  ctx.save();
+  if(p<.94){
+   ctx.globalAlpha=1-smooth(.32,.91,p);
+   for(let i=5;i>=1;i--){
+     flat(-20.15-i*.16,-6.04-i*.13,-.04,30.2+i*.28,11.5+i*.3,'#386c6010',null);
+     flat(10.18,-4.5-i*.13,-.04,10.96+i*.2,8.5+i*.28,'#386c6010',null)
+   }
+   garden()
+  }
+  ctx.restore();
+  if(p>.16&&p<2.78){
+   const alpha=smooth(.16,.29,p);
+   ctx.save();ctx.globalAlpha=alpha*(1-smooth(1.28,1.88,p));
+   if(ctx.globalAlpha>.001)basePlan();
+   ctx.globalAlpha=alpha*(1-smooth(2.27,2.77,p));
+   if(ctx.globalAlpha>.001)kitchen(smooth(1.5,1.95,p)*(1-smooth(2.02,2.3,p)));
+   ctx.restore()
+  }
+  if(p>.16){
+   ctx.save();ctx.globalAlpha=smooth(.16,.4,p);
+   if(p>2.72){
+    ctx.save();ctx.globalAlpha=smooth(2.72,2.95,p);
+    for(let j=1;j<=14;j++)flat(14.2-.012*j,-4.13-.008*j,-.02,2.6+.025*j,1.45+.018*j,'#164f4005',null);
+    ctx.restore()
+   }
+   range(r);ctx.restore()
+  }
+  if(p<.83){
+   ctx.save();
+   ctx.translate(0,-up*H*1.22);
+   facade();ctx.restore();
+   ctx.save();ctx.globalAlpha=1-smooth(.18,.58,p);if(ctx.globalAlpha>.01)hedge();ctx.restore()
+  }
+  const annotation=smooth(.85,.99,p)*(1-smooth(1.04,1.36,p));
+  if(annotation>0){
+   ctx.save();ctx.globalAlpha=annotation;
+   flat(10,-4.5,.81,11,8.5,'#09bb852a',green,1.7);
+   callout('Kitchen',19.97,-3.65,.85,-2.57,W<900);
+   ctx.restore()
+  }
+  if(r>.76){
+   ctx.save();ctx.globalAlpha=smooth(.76,1,r);
+   callout('Hotplate',14.85,-3.42,1.12,-.49,true);
+   callout('Oven',16.29,-2.695,.59,.47);
+   callout('Air vent',15.51,-2.67,.7,.81,true);
+   ctx.restore()
+  }
+ }
+ size();return {size,render}
+}
+/* Each contour has the same Bézier topology in the nest and graph.
+   Short details retract into the junctions. No path is swapped mid-flight. */
+function animateMark(svg){
+ const tracks=[
+ ['M266 350C119 225 268 159 375 146C404 143 409 187 380 191C175 218 204 317 531 406',
+  'M183 410C340 410 317 173 493 173C493 173 493 173 493 173C493 173 493 173 493 173'],
+ ['M266 350C310 385 271 429 305 458','M183 410C340 410 317 647 493 647'],
+ ['M335 391C316 417 318 461 345 479','M493 173C493 315 493 502 493 647'],
+ ['M335 391Q393 416 453 435','M493 173Q654 173 824 173'],
+ ['M201 262C139 216 104 459 405 551','M183 410C340 410 317 647 493 647'],
+ ['M209 284C171 397 310 495 520 531','M183 410C340 410 317 647 493 647'],
+ ['M380 474C666 407 940 230 643 191C615 187 620 143 649 146C815 166 912 273 689 407C644 433 676 492 656 536Q650 550 632 557Q520 602 392 618',
+  'M493 647C690 647 627 173 824 173C824 173 824 173 824 173C627 173 690 647 493 647C493 647 493 647 493 647Q493 647 493 647Q493 647 493 647'],
+ ['M465 499Q560 470 634 435','M493 647Q493 412 493 173'],
+ ['M310 575Q471 584 663 494','M493 647Q493 647 493 647'],
+ ['M718 462Q838 373 817 279C812 253 852 245 859 272Q899 414 708 522',
+  'M824 173Q824 274 824 317C824 370 824 435 824 491Q824 552 824 647'],
+ ['M238 478C220 459 191 477 199 502C286 745 738 742 825 502C833 477 804 459 785 478C710 689 313 693 238 478',
+  'M493 647C493 647 493 647 493 647C606 647 719 647 824 647C824 647 824 647 824 647C719 647 606 647 493 647'],
+ ['M552 586Q639 601 693 591','M493 647Q654 647 824 647']
+ ];
+ const points=[[266,350,183,410],[335,391,493,173],[663,494,493,647],[718,462,824,173],[708,522,824,647]];
+ const ns=svg.namespaceURI;
+ const create=(tag,parent)=>parent.appendChild(document.createElementNS(ns,tag));
+ // Peel the two upper loops back along their existing curves before
+ // straightening the branches. Join the endpoints before moving the nodes.
+ const middle=[
+  'M244 389C154 258 254 175 434 186C434 186 434 186 434 186C434 186 434 186 434 186',
+  'M244 389C267 457 296 592 534 621',
+  'M434 186C384 369 358 530 534 621',
+  'M434 186Q594 183 786 213',
+  'M244 389C176 433 296 592 534 621',
+  'M244 389C267 457 296 592 534 621',
+  'M534 621C721 605 625 240 786 213C786 213 786 213 786 213C625 240 721 605 534 621C534 621 534 621 534 621Q534 621 534 621Q534 621 534 621',
+  'M534 621Q434 527 434 186',
+  'M534 621Q534 621 534 621',
+  'M786 213Q819 266 828 323C841 398 823 479 809 523Q799 573 775 608',
+  'M534 621C534 621 534 621 534 621C632 638 720 637 775 608C775 608 775 608 775 608C720 637 632 638 534 621',
+  'M534 621Q685 639 775 608'
+ ];
+ const midPoints=[[244,389],[434,186],[534,621],[786,213],[775,608]];
+ function tween(a,b,c,t){
+  const k=t<.5?2*t:2*t-1,first=t<.5?a:b,end=t<.5?b:c;
+  const tangent=(b-a)*(c-b)>0?2*(b-a)*(c-b)/(c-a):0;
+  return first+(end-first)*k*k*(3-2*k)+tangent*(t<.5?k*k*(k-1):k*(k-1)*(k-1))
+ }
+ const group=create('g',svg),links=tracks.map(([nest,graph],j)=>{
+   const path=create('path',group),nums=/\d+/g;
+   const from=nest.match(nums).map(Number),to=graph.match(nums).map(Number),mid=middle[j].match(nums).map(Number);
+   return t=>{let i=0;path.setAttribute('d',nest.replace(nums,()=>{const k=i++;return tween(from[k],mid[k],to[k],t).toFixed(2)}))}
+ });
+ const nodes=points.map(()=>create('circle',svg));
+ function frame(t){
+  group.setAttribute('stroke-width',17+10*t);
+  links.forEach(update=>update(t));
+  nodes.forEach((n,i)=>{
+   const [x,y,u,v]=points[i];n.setAttribute('cx',tween(x,midPoints[i][0],u,t));n.setAttribute('cy',tween(y,midPoints[i][1],v,t));
+   n.setAttribute('r',21+32*t);n.setAttribute('fill','currentColor');n.setAttribute('stroke','none')
+  });
+ }
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const ease=t=>t*t*t*(10+t*(-15+6*t));
+ let start=performance.now(),raf,visible=true,last=-1;
+ function play(now){
+  const time=(now-start)%11200;
+  const t=time<3200?0:time<5200?ease((time-3200)/2000):time<7450?1:time<9450?1-ease((time-7450)/2000):0;
+  if(t!==last){frame(t);last=t}
+  if(visible&&!motion.matches)raf=requestAnimationFrame(play)
+ }
+ function reset(){
+  cancelAnimationFrame(raf);start=performance.now();frame(0);last=0;
+  if(visible&&!motion.matches)raf=requestAnimationFrame(play)
+ }
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;reset()}).observe(svg);
+ motion.addEventListener('change',reset);reset()
 }
 /* Draws the example maps. A block with steps inside opens in place, as on the DeNest canvas. */
 function setupFlows(maps){
- const $=s=>document.querySelector(s),NS='http://www.w3.org/2000/svg',svg=$('#map'),tabs=$('#tabs'),path=$('#path'),thin=matchMedia('(max-width:760px)');
+ const NS='http://www.w3.org/2000/svg',svg=$('#map'),tabs=$('#categories'),path=$('#path'),thin=matchMedia('(max-width:760px)');
  const el=(tag,attrs,parent,text)=>{const e=parent.appendChild(document.createElementNS(NS,tag));for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e};
- let map=maps[0],level=map,chosen='';
+ let map=maps[0],level=map,chosen='',played=false;
  // "r+8>l-8@120!" = leave right side 8 lower, enter left side 8 higher, travel along x=120, no label
  function route(from,to,spec){
   const [,a,ao,b,bo,at]=spec.match(/^([rltb])([+-]\d+)?>([rltb])([+-]\d+)?(?:@(\d+))?/);
@@ -600,81 +832,144 @@ function setupFlows(maps){
   return d+'L'+pts.at(-1)
  }
  const chip=(g,x,y,text,cls,anchor='middle')=>{const t=el('text',{x,y:y+3.5,class:cls,'text-anchor':anchor},g,text),w=t.getComputedTextLength()+12,r=document.createElementNS(NS,'rect');
-  for(const [k,v] of Object.entries({x:anchor==='middle'?x-w/2:x-6,y:y-8.5,width:w,height:17,rx:8.5,class:cls+'-bg'}))r.setAttribute(k,v);g.insertBefore(r,t)};
+  for(const [k,v] of Object.entries({x:anchor==='middle'?x-w/2:x-6,y:y-8.5,width:w,height:17,rx:8.5,class:cls.replace(/^\S+/,c=>c+'-bg')}))r.setAttribute(k,v);g.insertBefore(r,t)};
  function pick(id){
   chosen=id;const n=level.nodes[id];
-  svg.querySelectorAll('.node').forEach(g=>g.setAttribute('aria-pressed',g.dataset.id===id));
+  svg.querySelectorAll('.nd').forEach(g=>g.setAttribute('aria-pressed',g.dataset.id===id));
   $('#name').textContent=n.n;$('#desc').textContent=n.d;$('#where').textContent=n.ref;
-  const open=$('#open');open.hidden=!n.inside;if(n.inside)open.textContent='Open this block ('+count(n.inside)+' steps inside)';
-  const code=$('#code');code.replaceChildren();
+  const open=$('#open');open.hidden=!n.inside;if(n.inside)open.textContent='Open step';
+  const code=$('#snippet');code.replaceChildren();
   for(const [i,row] of n.code.entries()){const s=document.createElement('span'),sign=n.diff==='modified'?row[0]:n.diff==='added'?'+':n.diff==='deleted'?'-':'';
    s.className=sign==='+'?'add':sign==='-'?'del':i===n.mark?'mark':'';s.textContent=row||' ';code.append(s)}
   const pre=code.parentNode,on=code.querySelector('.mark');pre.scrollTop=on?on.offsetTop-pre.clientHeight/2+12:0
  }
  const count=key=>Object.values(map.insides[key].nodes).filter(n=>n.k!=='above').length;
  function draw(focus){
-  const tall=thin.matches?1:0,W=tall?360:1180,H=level.size[tall],w=150,h=tall?50:54,at=level.at[tall];
+  const tall=thin.matches?1:0,W=tall?360:1180,H=level.size[tall],w=152,h=tall?50:54,at=level.at[tall];
   svg.replaceChildren();svg.classList.toggle('tall',!!tall);svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('aria-label',map.ask);
   const box=Object.fromEntries(Object.entries(at).map(([id,[x,y]])=>[id,{x,y,w,h}]));
-  const frames=el('g',{},svg),wires=el('g',{},svg),blocks=el('g',{},svg),words=el('g',{'aria-hidden':'true'},svg);
+  const frames=el('g',{},svg),wires=el('g',{},svg),dots=[],blocks=el('g',{},svg),words=el('g',{'aria-hidden':'true'},svg);
   for(const [kind,label,...where] of level.frames||[]){const [x,y,fw,fh]=where[tall];
    el('rect',{x,y,width:fw,height:fh,rx:12,class:'frame '+kind},frames);chip(words,x+16,y,{loop:'↻ ',together:'∥ ',branch:'',path:''}[kind]+label,'flabel','start')}
   for(const [a,b,label,...r] of level.edges){const spec=r[tall],diff=r[2]||'',pts=route(box[a],box[b],spec);
-   const g=el('g',{class:'edge '+diff},wires);el('path',{d:line(pts)},g);
+   const g=el('g',{class:'edge '+diff},wires);const d=line(pts);el('path',{d},g);dots.push([a,b,d,diff]);
    const [p,q]=pts.slice(-2),turn=Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI;
    el('path',{class:'tip',d:'M0 0-9-4.5-9 4.5Z',transform:`translate(${q})rotate(${turn})`},g);
    if(label&&!spec.endsWith('!')){let best=0,m,flat;for(let i=1;i<pts.length;i++){const l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(l>best){best=l;flat=pts[i][1]===pts[i-1][1];m=[(pts[i][0]+pts[i-1][0])/2,(pts[i][1]+pts[i-1][1])/2]}}if(flat&&best<label.length*6.6+44)el('text',{x:m[0]+(level.nodes[a].inside?1:-2),y:m[1]-7,class:'data over','text-anchor':'middle'},words,label);else chip(words,...m,label,'data')}}
   for(const [id,n] of Object.entries(level.nodes)){
-   if(!at[id])continue;const {x,y}=box[id],g=el('g',{class:['node',n.k||'step',n.diff||'',n.inside?'deep':''].join(' '),role:'button',tabindex:0,'data-id':id,transform:`translate(${x-w/2} ${y-h/2})`,
+   if(!at[id])continue;const {x,y}=box[id],g=el('g',{class:['nd',n.k||'step',n.diff||'',n.inside?'deep':''].join(' '),role:'button',tabindex:0,'data-id':id,transform:`translate(${x-w/2} ${y-h/2})`,
      'aria-label':n.n+(n.when?', '+n.when:'')+(n.diff?', '+n.diff:'')+(n.inside?', has steps inside':'')},blocks);
    if(n.inside)el('rect',{x:4,y:4,width:w,height:h,rx:11,class:'back'},g);
-   el('rect',{width:w,height:h,rx:11,class:'body'},g);
-   el('text',{x:13,y:h/2-3,class:'title'},g,n.n);
-   el('text',{x:13,y:h/2+14,class:'sub'},g,n.diff||{input:'input',result:'result',above:'one level up'}[n.k]||'step');
-   if(n.when)chip(g,13,0,n.when,'when','start');
-   if(n.inside)chip(g,w-40,h,count(n.inside)+' inside','more');
+   el('rect',{width:w,height:h,rx:n.k==='result'?h/2:11,class:'body'},g);
+   const t=el('text',{y:h/2+5,class:'title'},g,n.n),full=t.getComputedTextLength()+23,x0=(w-full)/2;t.setAttribute('x',x0+23);
+   el('use',{href:'#'+n.i,x:x0,y:h/2-8.5,width:17,height:17,class:'ic'},g);
+   if(n.diff)chip(g,w/2,0,{added:'Added',deleted:'Deleted',modified:'Modified'}[n.diff],'tag '+n.diff);
+   if(n.when)chip(g,w/2,0,n.when,'when');
+   if(n.inside)chip(g,w/2,h,count(n.inside)+' inside','more');
    g.onclick=e=>e.target.closest('.more,.more-bg')?enter(n.inside):pick(id);
    g.ondblclick=()=>n.inside&&enter(n.inside);
    g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(id)}}}
+  runDots(dots,Object.keys(level.nodes));
   const back=$('#back');back.hidden=level===map;
-  path.textContent=level===map?map.ask:level.title;$('#hint').textContent=level.note||(map.base?'Green is only on the branch, red only on main, yellow was changed.':'Select a block to see its code. Blocks marked “inside” open.');
+  path.textContent=level===map?map.ask:level.title;;
   pick(focus&&level.nodes[focus]?focus:level.select)
+ }
+ // One dot runs along each arrow, in the order the steps happen.
+ function runDots(dots,order){
+  if(motion.matches||!played)return;
+  const on=order.indexOf.bind(order),depth={},flow=dots.filter(([a,b])=>on(a)<on(b));
+  for(let i=0;i<order.length;i++)for(const [a,b] of flow)depth[b]=Math.max(depth[b]||0,(depth[a]||0)+1);
+  for(const [a,,d,diff] of dots){const begin=(svg.getCurrentTime()+.1+(depth[a]||0)*.45)+'s',c=el('circle',{r:4.5,class:'dot '+diff,visibility:'hidden'},svg);
+   el('set',{attributeName:'visibility',to:'visible',begin,dur:'.5s'},c);el('animateMotion',{path:d,begin,dur:'.5s',calcMode:'linear'},c)}
  }
  function enter(key){const id=Object.keys(map.nodes).find(k=>map.nodes[k].inside===key);level=map.insides[key];level.title=map.nodes[id].n;level.from=id;draw();$('#back').focus({preventScroll:true})}
  function load(i){map=level=maps[i];[...tabs.children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));draw()}
- maps.forEach((m,i)=>{const b=document.createElement('button');b.textContent=m.tab;b.onclick=()=>load(i);tabs.append(b)});
+ maps.forEach((m,i)=>{const b=document.createElement('button');b.innerHTML='<svg class="ic" aria-hidden="true"><use href="#'+{checkout:'data',search:'screen',training:'model',agent:'repeat',compare:'branch'}[m.id]+'"/></svg>'+m.tab;b.onclick=()=>load(i);tabs.append(b)});
  $('#back').onclick=()=>{const id=level.from;level=map;draw(id)};
  $('#open').onclick=()=>enter(level.nodes[chosen].inside);
- thin.addEventListener('change',()=>draw(chosen));load(0)
+ thin.addEventListener('change',()=>draw(chosen));load(0);document.fonts.ready.then(()=>draw(chosen));
+ new IntersectionObserver(([e],o)=>{if(e.isIntersecting){o.disconnect();played=true;draw(chosen)}},{threshold:.5}).observe(svg)
 }
-const $=s=>document.querySelector(s),calm=matchMedia('(prefers-reduced-motion: reduce)'),narrow=matchMedia('(max-width:760px)');
-animateMark($('#mark'));
+const $=selector=>document.querySelector(selector);
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+animateMark($('#wires'));
+const story=$('#story'),stage=$('.stage'),art=$('#estate'),scene=estate(art);
+const steps=[...document.querySelectorAll('.stops button')];
+const chapters=[
+ [$('h1').innerHTML,$('.intro p').textContent,art.getAttribute('aria-label')],
+ ['Map <em>one flow.</em>','Ask how checkout works. DeNest traces the steps from cart to payment, including the paths an order can take.','Ground floor plan with the kitchen highlighted in the right wing'],
+ ['Look <em>inside a step.</em>','Open the payment block to see how the code authorizes a card and handles a declined charge.','Kitchen plan showing the island, sink and range'],
+ ['Change <em>one detail.</em>','Add a retry to the map and press Send. On your next message, your coding agent edits the code and DeNest redraws the flow.','Cast-iron range with a hotplate, oven and air vent']
+];
+let index=-1,pos=0,goal=0,frame=0,prev=0;
+function paint(p){
+ const i=Math.round(p);
+ if(index!==i){
+  if(index!==-1&&!motion.matches){
+   const intro=$('.intro');
+   intro.getAnimations().forEach(animation=>animation.cancel());
+   intro.animate([{transform:'translateY('+(i>index?10:-10)+'px)',opacity:.35},{transform:'translateY(0)',opacity:1}],{duration:350,easing:'cubic-bezier(.24,.7,.15,1)'});
+  }
+  index=i;const [title,caption,alt]=chapters[i];
+  $('h1').innerHTML=title;$('.intro p').textContent=caption;
+  art.setAttribute('aria-label',alt);
+  $('.count b').textContent='0'+(i+1);
+  $('.prompt span').textContent=i===3?'Scroll for examples':'Scroll to explore';
+  steps.forEach((button,j)=>button.setAttribute('aria-pressed',j===i))
+ }
+ $('.stops').style.setProperty('--track',(p*100/3)+'%');
+ scene.render(p)
+}
+function travel(){return Math.max(0,story.offsetHeight-stage.offsetHeight)}
+function tick(now){
+ const dt=Math.min(55,Math.max(1,now-prev));prev=now;
+ pos+=(goal-pos)*(1-Math.exp(-dt/93));
+ if(Math.abs(pos-goal)<.001)pos=goal;
+ paint(pos);frame=pos===goal?0:requestAnimationFrame(tick)
+}
+function sync(instant=false){
+ const height=travel();
+ if(height>0)goal=Math.max(0,Math.min(3,-story.getBoundingClientRect().top*3/height));
+ if(motion.matches)goal=Math.round(goal);
+ if(instant||motion.matches){
+  if(frame)cancelAnimationFrame(frame);frame=0;pos=goal;paint(pos);
+ }else if(!frame&&pos!==goal){prev=performance.now()-16;frame=requestAnimationFrame(tick)}
+}
+addEventListener('scroll',()=>sync(),{passive:true});
+let trip=0;
+function cancelTrip(){cancelAnimationFrame(trip);trip=0}
+for(const event of ['wheel','touchstart','keydown','pointerdown'])addEventListener(event,cancelTrip,{passive:true});
+steps.forEach((button,i)=>button.addEventListener('click',()=>{
+ if(travel()===0){goal=i;sync();return}
+ cancelTrip();
+ const top=scrollY,stop=Math.round(top+story.getBoundingClientRect().top+travel()*i/3);
+ if(motion.matches){window.scrollTo({top:stop,behavior:'instant'});sync(true);return}
+ const start=performance.now(),duration=Math.max(650,Math.abs(pos-i)*825);
+ function advance(now){
+  const u=Math.max(0,Math.min(1,(now-start)/duration));
+  window.scrollTo({top:top+(stop-top)*u*u*(3-2*u),behavior:'instant'});
+  if(u<1)trip=requestAnimationFrame(advance);else trip=0
+ }
+ trip=requestAnimationFrame(advance)
+}));
+new ResizeObserver(()=>{scene.size();sync(true)}).observe(art);
+motion.addEventListener('change',()=>sync(true));
+sync(true);
+$('#copy').addEventListener('click',async()=>{
+ const cmd=$('#commands'),label=$('#copy span');
+ try{
+  await navigator.clipboard.writeText(cmd.textContent);label.textContent='Copied'
+ }catch{getSelection().selectAllChildren(cmd);label.textContent='Selected'}
+ setTimeout(()=>label.textContent='Copy',2400)
+});
 setupFlows(JSON.parse($('#maps').textContent));
-
-// The mansion: plays by itself, pauses off screen, and each chapter jumps to its view.
-(()=>{
- const stage=$('#stage'),toggle=$('#toggle'),chapters=[...document.querySelectorAll('#chapters button')];let film;
- try{film=mansion(stage)}catch{stage.hidden=true;toggle.hidden=true;return} // the still picture behind it stays
- let time=0,playing=!calm.matches,seen=true,id=0,last=0,shown=-1;
- const paint=()=>{const {i,u,l}=film.locate(time),n=u>.5?(i+1)%5:i;film.render(time);
-  if(n!==shown){shown=n;chapters.forEach((b,j)=>b.setAttribute('aria-pressed',j===n))}
-  const part=n===i?l/(film.DW+film.TR[i]*.5):0;chapters[n].style.setProperty('--p',part.toFixed(3))};
- const tick=now=>{time=(time+Math.min(.1,(now-last)/1000))%film.TOTAL;last=now;paint();id=playing&&seen?requestAnimationFrame(tick):0};
- const wake=()=>{toggle.textContent=playing?'Pause':'Play';if(playing&&seen&&!id){last=performance.now();id=requestAnimationFrame(tick)}};
- toggle.onclick=()=>{playing=!playing;wake()};
- chapters.forEach((b,i)=>b.onclick=()=>{time=film.START[i]+.01;paint()});
- const fit=()=>{film.labels(!narrow.matches);paint()};narrow.addEventListener('change',fit);
- calm.addEventListener('change',()=>{playing=!calm.matches;wake()});
- new IntersectionObserver(([e])=>{seen=e.isIntersecting;wake()}).observe(stage);
- fit();wake()
-})();
-
-$('#copy').onclick=async()=>{
- const label=$('#copy');
- try{await navigator.clipboard.writeText($('#commands').textContent);label.textContent='Copied'}
- catch{getSelection().selectAllChildren($('#commands'));label.textContent='Selected'}
- setTimeout(()=>label.textContent='Copy',2000)
-};
+// One set of commands per agent; the last one is a prompt for any agent.
+const agents=[["Claude Code", "/plugin marketplace add yoellevy/DeNest\n/plugin install denest@denest"], ["Codex", "codex plugin marketplace add yoellevy/DeNest\ncodex  # then type /plugins and install DeNest"], ["Cursor", "git clone https://github.com/yoellevy/DeNest \"$HOME/.cursor/plugins/local/denest\"\n# then restart Cursor"], ["Antigravity", "agy plugin install https://github.com/yoellevy/DeNest"], ["Other", "Install DeNest for me: https://github.com/yoellevy/DeNest\n1. Clone it to a permanent folder and run \"npm install --omit=dev\" there.\n2. Read skills/denest/SKILL.md and skills/compare/SKILL.md. They run bin/denest.mjs from that folder.\n3. Add both skills to your own setup, in your own format, so you can use them in every project. Write the full path of bin/denest.mjs.\n4. Run \"node <folder>/bin/denest.mjs help\" to check it, then tell me how to ask for a map."]];
+agents.forEach(([name,text],i)=>{
+ const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',i===0);
+ b.onclick=()=>{[...$('#agents').children].forEach(x=>x.setAttribute('aria-pressed',x===b));$('#commands').textContent=text;$('.terminal pre').classList.toggle('prompt-text',name==='Other');$('.terminal pre').scrollTop=0};
+ $('#agents').append(b)
+});
 </script>
 </body>
 </html>

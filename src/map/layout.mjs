@@ -75,14 +75,17 @@ export async function layoutLevel(layer) {
 export async function layoutSections(layer) {
   for (const g of layer.groups) for (const key of ['x', 'y', 'w', 'h']) delete g[key];
   for (const n of layer.nodes) { delete n.moved; delete n.rewired; }
+  delete layer.bundles;
   await layoutLevel(layer);
   const closed = layer.groups.filter(g => g.by === 'agent' && g.folded && !g.removed);
   if (!closed.length) return layer;
   const foldOf = new Map(closed.flatMap(g => g.members.map(id => [id, g]))), at = id => foldOf.get(id)?.id ?? id, edges = new Map();
-  for (const e of layer.edges) if (at(e.from) !== at(e.to)) edges.set(foldOf.has(e.from) || foldOf.has(e.to) ? `${at(e.from)}>${at(e.to)}:${e.label}` : e.id, { ...e, from: at(e.from), to: at(e.to) });
+  // All arrows between a closed section and the same block run as one.
+  const bundled = e => foldOf.has(e.from) || foldOf.has(e.to), bundleOf = e => `${at(e.from)}>${at(e.to)}`;
+  for (const e of layer.edges) if (at(e.from) !== at(e.to)) edges.set(bundled(e) ? bundleOf(e) : e.id, { ...e, ...(bundled(e) ? { id: bundleOf(e), label: bundleOf(e) } : {}), from: at(e.from), to: at(e.to) });
   const ports = (id, end, name) => [...new Set([...edges.values()].filter(e => e[end] === id).map(e => e[name]))];
   const inside = g => closed.some(c => c === g || g.members.every(id => c.members.includes(id)));
-  const small = { nodes: [...layer.nodes.filter(n => !foldOf.has(n.id)).map(n => ({ ...n })), ...closed.map(g => ({ id: g.id, kind: 'folded', ins: ports(g.id, 'to', 'label'), outs: ports(g.id, 'from', 'label') }))],
+  const small = { nodes: [...layer.nodes.filter(n => !foldOf.has(n.id)).map(n => ({ ...n, ins: ports(n.id, 'to', 'label'), outs: ports(n.id, 'from', 'label') })), ...closed.map(g => ({ id: g.id, kind: 'folded', ins: ports(g.id, 'to', 'label'), outs: ports(g.id, 'from', 'label') }))],
     groups: layer.groups.filter(g => !inside(g)).map(g => ({ ...g, members: [...new Set(g.members.map(at))] })), edges: [...edges.values()] };
   await layoutLevel(small);
   const placed = new Map([...small.nodes, ...small.groups, ...small.edges].map(item => [item.id, item]));
@@ -93,7 +96,8 @@ export async function layoutSections(layer) {
   }
   for (const n of layer.nodes) if (!foldOf.has(n.id)) { const p = placed.get(n.id); n.x = p.x; n.y = p.y; }
   for (const g of layer.groups) if (!inside(g)) { const { x, y, w, h } = placed.get(g.id); Object.assign(g, { x, y, w, h }); }
-  for (const e of layer.edges) if (at(e.from) !== at(e.to)) e.points = foldOf.has(e.from) || foldOf.has(e.to) ? [] : placed.get(e.id)?.points;
+  for (const e of layer.edges) if (at(e.from) !== at(e.to)) e.points = bundled(e) ? [] : placed.get(e.id)?.points;
+  layer.bundles = { closed: closed.map(g => g.id).sort(), points: Object.fromEntries(small.edges.filter(e => e.id.includes('>')).map(e => [e.id, e.points])) };
   return layer;
 }
 

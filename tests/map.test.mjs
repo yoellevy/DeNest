@@ -128,7 +128,7 @@ test('the agent makes a map readable: names, frames and sections, while steps an
   const p = await project(t, { 'a.mjs': `export function place(order, gift) {\n  const good = check(order);\n  const priced = price(good);\n  let parcel = priced;\n  if (gift) {\n    const paper = wrap(priced);\n    parcel = ribbon(paper);\n  }\n  const sent = send(parcel);\n  return sent;\n}\n${['check', 'price', 'wrap', 'ribbon', 'send'].map(leaf).join('')}` });
   const { id, graph } = await createMap(p, 'place'), at = label => step(graph, label).id, path = graph.layers.logic.groups.find(g => g.kind === 'path');
   const facts = g => [g.layers.logic.nodes.map(n => [n.key, n.ref]), g.layers.logic.edges.map(e => [e.from, e.to, e.label, e.kind])];
-  await refineMap(p, id, { title: 'Placing an order', blocks: { [at('send')]: { name: 'Ship the parcel', desc: 'Hands it to the courier.' }, [path.id]: { name: 'If it is a gift' } }, sections: [{ name: 'Prepare the order', desc: 'Check and price.', blocks: [at('check'), at('price')] }] });
+  await refineMap(p, id, { title: 'Placing an order', blocks: { [at('send')]: { name: 'Ship the parcel', desc: 'Hands it to the courier.' }, [path.id]: { name: 'If it is a gift' } }, data: { priced: 'priced order' }, sections: [{ name: 'Prepare the order', desc: 'Check and price.', blocks: [at('check'), at('price')] }] });
   const next = currentGraph(p.docs(), id), section = next.layers.logic.groups.find(g => g.by === 'agent');
   assert.deepEqual(facts(next), facts(graph), 'no step or arrow changed');
   assert.deepEqual([section.label, section.folded, section.members], ['Prepare the order', true, [at('check'), at('price')]]);
@@ -141,7 +141,7 @@ test('the agent makes a map readable: names, frames and sections, while steps an
   const model = createModel(next); model.dispatch({ type: 'updateLayerGroup', layer: 'logic', id: section.id, patch: { folded: false } });
   const open = model.getState().graph.layers.logic, frame = open.groups.find(g => g.id === section.id);
   for (const n of open.nodes.filter(item => !section.members.includes(item.id))) assert.ok(n.x >= frame.x + frame.w || n.x + n.w <= frame.x || n.y >= frame.y + frame.h || n.y + n.h <= frame.y, n.label + ' is not under the open section');
-  for (const [wording, message] of [[{ blocks: { n999: { name: 'x' } } }, /not on this map/], [{ sections: [{ name: 'Mixed', blocks: [at('price'), at('wrap')] }] }, /would cut through "If it is a gift"/], [{ sections: [{ name: 'One', blocks: [at('send')] }] }, /at least two/], [{ arrows: [] }, /Unknown: arrows/]])
+  for (const [wording, message] of [[{ blocks: { n999: { name: 'x' } } }, /not on this map/], [{ sections: [{ name: 'Mixed', blocks: [at('price'), at('wrap')] }] }, /would cut through "If it is a gift"/], [{ sections: [{ name: 'One', blocks: [at('send')] }] }, /at least two/], [{ arrows: [] }, /Unknown: arrows/], [{ data: { nothing: 'x' } }, /No arrow on this map carries "nothing"/]])
     await assert.rejects(refineMap(p, id, wording), message);
   // What the developer names wins, and all of it is there after the code changed.
   send(p, id, m => m.dispatch({ type: 'updateLayerNode', layer: 'logic', id: at('wrap'), patch: { label: 'My paper' } }));
@@ -149,6 +149,7 @@ test('the agent makes a map readable: names, frames and sections, while steps an
   await p.write('a.mjs', (await readFile(join(p.root, 'a.mjs'), 'utf8')).replace('return sent;', 'return check(sent);'));
   const { graph: redrawn } = await refresh(p, id), labels = steps(redrawn).map(n => n.label);
   for (const label of ['My paper', 'Ship the parcel']) assert.ok(labels.includes(label), label);
+  assert.deepEqual(redrawn.words, { priced: 'priced order' });
   assert.ok(redrawn.layers.logic.groups.some(g => g.by === 'agent' && g.folded && g.label === 'Prepare the order'));
 });
 

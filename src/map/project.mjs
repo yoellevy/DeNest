@@ -119,6 +119,7 @@ export async function refresh({ root, store }, id, { summary = null, requestIds 
     if (docs[baseOf(id) + 'meta/main'].currentVersion !== before.id) fail('The map changed meanwhile; try again');
     applyNames(graph, docs['meta/names']);
     carryEdits(before, graph);
+    if (before.words) graph.words = before.words;
     applyNames(graph); // dotted ends follow the names that were carried
     for (const { layers } of levels(graph)) if (layers?.logic?.groups.some(g => g.by === 'agent') && !layers.logic.nodes.some(n => n.moved)) await layoutSections(layers.logic);
     const gone = !graph.engine || graph.engine.entry !== before.engine.entry;
@@ -160,8 +161,8 @@ export async function nameBlocks({ store }, id, names) {
 // Makes a map easier to read, as the agent words it: names and descriptions for blocks and frames, and steps gathered
 // into sections that show as one block and open. Only wording and grouping: no step, arrow, loop or path is added,
 // taken away or moved into another path, and the code name stays with each block. What the developer named stays.
-export async function refineMap({ store }, id, { title, blocks = {}, sections = [], ...rest }) {
-  if (Object.keys(rest).length) fail(`Unknown: ${Object.keys(rest).join(', ')}. Use title, blocks and sections`);
+export async function refineMap({ store }, id, { title, blocks = {}, data = {}, sections = [], ...rest }) {
+  if (Object.keys(rest).length) fail(`Unknown: ${Object.keys(rest).join(', ')}. Use title, blocks, data and sections`);
   const text = (value, what, max) => typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, max) : fail(`${what} must be text`);
   return write(store, async docs => {
     const current = currentGraph(docs, id), graph = structuredClone(current), all = levels(graph), kept = [];
@@ -171,6 +172,12 @@ export async function refineMap({ store }, id, { title, blocks = {}, sections = 
       if (item.by === 'user' || (item.renamedFrom && item.namedBy !== 'agent')) { kept.push(item.label); continue; }
       if (name) { item.renamedFrom ??= item.label; item.label = text(name, `The name of ${key}`, 60); item.namedBy = 'agent'; if (item.renamedFrom === item.label) { delete item.renamedFrom; delete item.namedBy; } }
       if (desc) { item.desc = text(desc, `The description of ${key}`, 300); item.descEdited = true; }
+    }
+    // Words for the data on the arrows, by its name in the code.
+    const carried = new Set(all.flatMap(level => level.layers?.logic?.edges ?? []).flatMap(e => [e.label, ...String(e.label ?? '').split(', ')]));
+    for (const [code, name] of Object.entries(data)) {
+      if (!carried.has(code)) fail(`No arrow on this map carries "${code}"`);
+      graph.words = { ...graph.words, [code]: text(name, `The name of ${code}`, 40) };
     }
     const touched = new Set();
     const found = sections.map(section => {

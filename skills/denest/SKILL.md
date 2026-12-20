@@ -28,11 +28,13 @@ denest refine <<'EOF'
 {"title": "Making an image from a prompt",
  "blocks": {"n31": {"name": "Remove the noise", "desc": "Turns noise into an image step by step, guided by the prompt."},
             "g12_3": {"name": "If there is a negative prompt"}},
+ "data": {"caption_embs": "prompt as numbers"},
  "sections": [{"name": "Understand the prompt", "desc": "Turns the text into numbers.", "blocks": ["n28", "n29"]}]}
 EOF
 ```
 
-- **Names**: what the step does for the reader, 2 to 5 words, in the developer's language. `desc`: one sentence. Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on".
+- **Names**: what the step does for the reader, 2 to 4 words and at most 24 characters, in the developer's language. `desc`: one sentence. Frames (`g…`: loops, ifs, paths) take names too: "For each photo", "If shrinking is on".
+- **Data**: short words for the names on the arrows, where the code name says little.
 - **Sections** merge steps that serve one purpose into one block that opens. Aim for 3 to 7 blocks on a level; leave a small level alone. A section stays fully inside or around a loop or path, and inputs and results stay outside.
 - **Only wording and grouping.** You cannot add steps, ifs or arrows here. Say only what the code shows; leave a name as it is when you are not sure. If a step or if is missing, tell the developer, or use `denest correct`.
 

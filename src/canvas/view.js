@@ -705,6 +705,8 @@ export function mountApp(root, model, sync) {
   // Ends of a level drawn as pills, with a caption saying what they are.
   const pillCaption = n => ({ input: 'input', portal: n.portal === 'in' ? (n.from ? clip('from ' + n.from, 28) : 'from one level up') : 'to one level up', result: 'result', error: 'error end' }[n.kind] ?? '');
   // base: a version to compare with (new blocks marked).
+  // The agent's words for data names (denest refine); the code names stay in the details.
+  const plain = label => { const words = st().graph.words ?? {}; return words[label] ?? String(label ?? '').split(', ').map(part => words[part] ?? part).join(', '); };
   function renderLogic(layer, key, state, { base = null } = {}) {
     const placed = logicPlaced(layer), sel = new Set(state.selection), focus = state.selection.length === 1 ? state.selection[0] : null;
     // Compared with another version: blocks there are matched by the function they stand for, else by name.
@@ -746,26 +748,30 @@ export function mountApp(root, model, sync) {
     if (shownFolds.length) {
       const blocks = shownFolds.map(g => ({ id: g.id, kind: 'folded', group: g.kind, label: g.label, style: g.style, w: 230, h: 64, x: g.x, y: Math.round(g.y + (g.h - 64) / 2), count: g.members.length, blockNotes: g.blockNotes, ins: [], outs: [] }));
       const hidden = id => foldOf.has(id);
-      const kept = [], seen = new Set();
+      const kept = [], seen = new Map();
+      const asLaidOut = placed.bundles && !drag && !nodes.some(n => n.moved || n.rewired) && JSON.stringify(shownFolds.map(g => g.id).sort()) === JSON.stringify(placed.bundles.closed);
       for (const e of edges) {
         const from = foldOf.get(e.from) ?? e.from, to = foldOf.get(e.to) ?? e.to;
         if (from === to && (hidden(e.from) || hidden(e.to))) continue;
         if (!hidden(e.from) && !hidden(e.to)) { kept.push(e); continue; }
-        const key = from + '>' + to + ':' + e.label;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        kept.push({ ...e, from, to, points: [] });
+        // One arrow for all the data between a closed group and the same block.
+        const key = from + '>' + to + (e.kind === 'fail' ? '!' : ''), bundle = seen.get(key);
+        if (bundle) { if (e.label && !bundle.carries.includes(e.label)) bundle.carries.push(e.label); continue; }
+        const one = { ...e, from, to, carries: e.label ? [e.label] : [], points: asLaidOut && e.kind !== 'fail' ? placed.bundles.points[key] ?? [] : [] };
+        seen.set(key, one); kept.push(one);
       }
       for (let i = nodes.length - 1; i >= 0; i--) if (hidden(nodes[i].id)) nodes.splice(i, 1);
       nodes.push(...blocks);
       for (const n of nodes) byId.set(n.id, n);
+      for (const e of kept) if (e.carries) { e.label = e.carries.length ? plain(e.carries[0]) + (e.carries.length > 1 ? ` +${e.carries.length - 1}` : '') : e.label; }
+      for (const n of nodes) if (n.kind !== 'folded' && kept.some(e => e.carries && (e.from === n.id || e.to === n.id))) { n.ins = [...new Set(kept.filter(e => e.to === n.id).map(e => e.label))]; n.outs = [...new Set(kept.filter(e => e.from === n.id).map(e => e.label))]; }
       for (const b of blocks) { b.ins = [...new Set(kept.filter(e => e.to === b.id).map(e => e.label))]; b.outs = [...new Set(kept.filter(e => e.from === b.id).map(e => e.label))]; }
       edges.length = 0;
       for (const e of kept) edges.push(e.points?.length ? e : { ...e, points: routeLogic(byId.get(e.from), byId.get(e.to), e) });
     }
     // A step inside a path frame does not repeat the frame's condition on itself.
     const framedBy = new Map();
-    for (const g of groups) if (g.kind === 'path' && !g.removed) for (const m of g.members) framedBy.set(m, g.label);
+    for (const g of groups) if (g.kind === 'path' && !g.removed) for (const m of g.members) framedBy.set(m, g.renamedFrom ?? g.label);
     let out = '';
     for (const g of [...groups].filter(g => g.w).sort((a, b) => b.w * b.h - a.w * a.h)) {
       const [mark] = groupWord(g.kind), label = clip((g.label.startsWith(mark) ? '' : mark + ' ') + g.label, 40), bw = label.length * 6.6 + 40;
@@ -780,7 +786,7 @@ export function mountApp(root, model, sync) {
     let pills = '';
     for (const e of edges) {
       if (!e.points?.length) continue;
-      const on = focus && (focusIds.has(e.from) || focusIds.has(e.to) || e.id === focus), text = e.label || (e.kind === 'fail' ? e.condition : '');
+      const on = focus && (focusIds.has(e.from) || focusIds.has(e.to) || e.id === focus), text = (e.carries ? e.label : plain(e.label)) || (e.kind === 'fail' ? e.condition : '');
       const look = e.style ?? {}, d = roundedPath(e.points);
       const lineStyle = [look.color ? `stroke:${esc(look.color)}` : '', look.line ? `stroke-dasharray:${EDGE_DASH[look.line] ?? 'none'}` : '', look.line === 'dotted' ? 'stroke-linecap:round' : ''].filter(Boolean).join(';');
       const cls = `edge logic-edge kind-${esc(e.kind ?? 'data')}${on ? ' hot' : focus ? ' dim' : ''}${sel.has(e.id) ? ' selected' : ''}${e.by === 'user' ? ' by-user' : ''}${e.removed ? ' removed' : ''}`;
@@ -797,7 +803,7 @@ export function mountApp(root, model, sync) {
       const body = `<rect class="body" width="${w}" height="${h}" rx="${pill ? h / 2 : 12}"${style.bg ? ` style="fill:${esc(style.bg)}"` : ''}/>`;
       const stack = inner && !pill ? `<rect class="stack" x="5" y="5" width="${w}" height="${h}" rx="12"/>` : '';
       const ink = style.fg ? ` style="fill:${esc(style.fg)}"` : '';
-      const title = pill ? `<text class="title" x="${w / 2}" y="${caption ? h / 2 - 1 : h / 2 + 4}" text-anchor="middle"${ink}>${esc(clip(n.label, 24))}</text>${caption ? `<text class="sub" x="${w / 2}" y="${h / 2 + 13}" text-anchor="middle">${esc(caption)}</text>` : ''}`
+      const title = pill ? `<text class="title" x="${w / 2}" y="${caption ? h / 2 - 1 : h / 2 + 4}" text-anchor="middle"${ink}>${esc(clip(n.portal === 'in' && n.label.startsWith('← ') ? '← ' + plain(n.label.slice(2)) : n.label, 24))}</text>${caption ? `<text class="sub" x="${w / 2}" y="${h / 2 + 13}" text-anchor="middle">${esc(caption)}</text>` : ''}`
         : `<text class="title" x="16" y="${sub ? 26 : h / 2 + 4}"${ink}>${esc(clip(n.label, 26))}</text>${sub ? `<text class="sub" x="16" y="44"${style.fg ? ` style="fill:${esc(style.fg)};opacity:.75"` : ''}>${esc(sub)}</text>` : ''}`;
       const count = n.kind === 'folded' ? n.count : inner ? (logicOf(state.graph, n.child)?.nodes ?? inner.nodes ?? []).filter(m => !['input', 'portal', 'result', 'error'].includes(m.kind)).length : 0;
       const chip = inner && !pill ? `<g class="chip"><rect x="${w - 86}" y="${h - 9}" width="74" height="18" rx="9"/><text x="${w - 49}" y="${h + 4}" text-anchor="middle">${n.kind === 'folded' ? '▸' : '⤵'} ${count} inside</text></g>` : '';
